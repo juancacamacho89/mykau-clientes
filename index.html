@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611282029"></script>
-<script src="clientes.js?v=202611282029"></script>
+<script src="config.js?v=202611282032"></script>
+<script src="clientes.js?v=202611282032"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -386,7 +386,8 @@ details.lac td{padding:6px 8px}
         <button class="link logout">Salir</button>
       </header>
       <div class="card">
-        <input id="cq" type="search" placeholder="N° de vaca (ej. 3, 04B, M-03-6)" autocomplete="off" autocapitalize="characters">
+        <div style="display:flex;gap:6px;align-items:center"><input id="cq" type="search" placeholder="N° de vaca (ej. 3, 04B, M-03-6)" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0">
+          <button type="button" id="cqToggle" class="btn ghost" aria-label="Ver la lista de vacas" title="Ver la lista de vacas" style="width:auto;padding:10px 14px;font-size:18px;line-height:1">▾</button></div>
         <div id="cqList" class="cqlist hidden"></div>
         <div id="recent" class="list"></div>
       </div>
@@ -1527,8 +1528,8 @@ const openCow = id => { location.hash = "vaca/"+encodeURIComponent(id); window.s
 
 // ═══════════════════════ VACAS ═══════════════════════════════
 let currentCow = null, cowSeq = 0, cowTimer;
-// buscador de Mis vacas: al tocarlo se despliega la lista de vacas activas; al escribir se filtra (Juan 28/11/2026).
-// Toca una vaca para abrirla, o escribe el número y Enter (también abre vacas que ya salieron).
+// buscador de Mis vacas (Juan 28/11/2026): escribiendo, la vaca se abre sola a los 0,5 s (como siempre).
+// La flecha ▾ despliega la lista de vacas activas; con la lista abierta, escribir la filtra y se toca la vaca para abrirla.
 let cqCows = null, cqLoading = null;
 async function cqLoad(){
   if (cqCows) return cqCows;
@@ -1551,15 +1552,20 @@ function cqRender(){
     || `<div class="sub" style="padding:10px 12px">Ninguna vaca activa con "${esc(q)}". Dale Enter para buscarla igual (vendidas, muertas…).</div>`)
     + (hit.length > MAX ? `<div class="sub" style="padding:8px 12px">${hit.length} vacas · escribe para filtrar</div>` : "");
 }
-const cqShow = on => { const b = $("cqList"); b.classList.toggle("hidden", !on); if (on){ cqRender(); cqLoad().then(cqRender); } };
-$("cq").addEventListener("focus", ()=>cqShow(true));
-$("cq").addEventListener("input", ()=>{ clearTimeout(cowTimer); cqShow(true); });
+const cqOpen = () => !$("cqList").classList.contains("hidden");
+const cqShow = on => { const b = $("cqList"); b.classList.toggle("hidden", !on); $("cqToggle").textContent = on ? "▴" : "▾"; if (on){ cqRender(); cqLoad().then(cqRender); } };
+$("cqToggle").addEventListener("click", ()=>{ clearTimeout(cowTimer); cqShow(!cqOpen()); });
+$("cq").addEventListener("input", ()=>{
+  clearTimeout(cowTimer);
+  if (cqOpen()) return cqRender();   // con la lista abierta: solo filtra
+  cowTimer = setTimeout(()=>{ const v = $("cq").value.trim().toUpperCase(); if (v) openCow(v); }, 500);
+});
 $("cq").addEventListener("keydown", e=>{ if (e.key==="Enter"){ clearTimeout(cowTimer); const v=$("cq").value.trim().toUpperCase(); if (v){ cqShow(false); openCow(v); $("cq").blur(); } }
   if (e.key==="Escape") cqShow(false); });
 $("cqList").addEventListener("pointerdown", e=>e.preventDefault());   // que el toque no cierre la lista antes de escoger
 $("cqList").addEventListener("click", e=>{ const b = e.target.closest("[data-cqpick]"); if (!b) return;
   $("cq").value = b.dataset.cqpick; cqShow(false); $("cq").blur(); openCow(b.dataset.cqpick); });
-document.addEventListener("pointerdown", e=>{ if (!e.target.closest("#cq, #cqList")) $("cqList")?.classList.add("hidden"); });
+document.addEventListener("pointerdown", e=>{ if (!e.target.closest("#cq, #cqList, #cqToggle") && $("cqList") && cqOpen()) cqShow(false); });
 
 function renderRecent(){
   const r = JSON.parse(store.get("recientes") || "[]");
