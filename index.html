@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611282032"></script>
-<script src="clientes.js?v=202611282032"></script>
+<script src="config.js?v=202611290747"></script>
+<script src="clientes.js?v=202611290747"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -382,7 +382,7 @@ details.lac td{padding:6px 8px}
     <!-- ═══ VACAS ═══ -->
     <section id="tabVacas" class="hidden">
       <header>
-        <div class="brand"><button class="back" data-home aria-label="Inicio">‹</button><div><h1>Mis vacas</h1><div class="sub">Mykau · datos de Interherd</div></div></div>
+        <div class="brand"><button class="back" data-home aria-label="Inicio">‹</button><div><h1>Mis vacas</h1><div class="sub">Mykau</div></div></div>
         <button class="link logout">Salir</button>
       </header>
       <div class="card">
@@ -1050,7 +1050,7 @@ document.addEventListener("click", e=>{
 const usMgr = () => ["Admin Principal", "Administrador", "Gerente", "Gerencia PPAL"].includes(myProfile);
 const UP_FUNCS = [
   ["Mis vacas", [["vacas_ver","Ver hoja de vida"],["vacas_leche","Ver gráfica de leche y concentrado"],["vacas_foto","Subir foto"],["vacas_servicio","Registrar servicio"],["vacas_celo","Registrar celo"],
-    ["vacas_parto","Registrar parto"],["vacas_secado","Registrar secado"],["vacas_salida","Registrar salida (venta, descarte, muerte)"],["vacas_pendientes","Ver pendientes de pasar a Interherd"],
+    ["vacas_parto","Registrar parto"],["vacas_secado","Registrar secado"],["vacas_salida","Registrar salida (venta, descarte, muerte)"],
     ["vacas_repro","Ver reproducción en la hoja de vida"],["vacas_salud","Ver historial de salud en la hoja de vida"],["vacas_peso","Ver peso en la hoja de vida"],["vacas_datos","Ver datos generales en la hoja de vida"]]],
   ["Neumonía terneras", [["terneras_historial","Ver historial de terneras"],["terneras_vigilar","Ver terneras a vigilar"],["inicio_antibiotico","Ver leche de antibiótico en el inicio"],["terneras_registrar","Registrar ecografías de terneras"]]],
   ["Mastitis", [["mastitis_historial","Ver historial de mastitis"],["mastitis_vigilar","Ver vacas a vigilar"],["mastitis_registrar","Registrar chequeo de mastitis"]]],
@@ -3290,8 +3290,7 @@ async function initRegistros(){
 }
 function renderRgFilters(){
   const s = rgState, users = Object.entries(rgNames || {}).sort((a,b)=>a[1].localeCompare(b[1]));
-  $("rgFilters").innerHTML = `${seg("rgSt", [["all","Todo lo registrado"],["pend","Pendientes de Interherd"]], s.status)}
-    <div style="margin-top:8px">${seg("rgVw", [["tablas","📊 Tablas"],["lista","📋 Lista"]], s.view || "tablas")}</div>
+  $("rgFilters").innerHTML = `<div>${seg("rgVw", [["tablas","📊 Tablas"],["lista","📋 Lista"]], s.view || "tablas")}</div>
     <div style="margin-top:8px">${farmToggle("data-rgfa", s.farm, "")}</div>
     ${s.status==="all" ? `<div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${RG_CATS.map(([k,t])=>`<button class="${s.cat===k?"on":""}" data-rgk="${k}">${t}</button>`).join("")}</div></div>
       <div style="margin-top:8px">${seg("rgBy", [["evento","Por fecha del evento"],["registro","Por fecha en que se registró"]], s.by || "evento")}</div>
@@ -3414,7 +3413,7 @@ async function rgEdOpen(val){
     bg.remove(); toast("Guardado ✓"); if (tbl==="semen_moves") trData = null; loadRegistros();
   });
 }
-const RG_DEL_MSG = { cow_events:"¿Borrar este registro de la vaca? Si ya estaba en Interherd, bórralo también allá.", daily_milk:"¿Borrar esta planilla de leche diaria?",
+const RG_DEL_MSG = { cow_events:"¿Borrar este registro de la vaca?", daily_milk:"¿Borrar esta planilla de leche diaria?",
   treatments_cow:"¿Borrar este tratamiento? Los insumos vuelven al inventario.",
   supply_entries:"¿Borrar este movimiento de insumos? (si es un traslado se borra en las dos fincas)", semen_moves:"¿Borrar este movimiento de semen?",
   cow_plans:"¿Borrar este evento programado?", ultrasound_exams:"¿Borrar esta ecografía de ternera?", lot_report:"¿Borrar este reporte de ganadería?",
@@ -3617,7 +3616,7 @@ let rgLast = null, rgPick = { title:"", who:"" }, rgShown = [];
 async function rgExport(){
   const rows = rgShown; if (!rows.length) return toast("No hay registros con esos filtros");
   const cat = c => (RG_CATS.find(x=>x[0]===c) || ["", ""])[1].replace(/^\S+\s/, "");
-  const head = ["Fecha del evento","Categoría","Tipo","Vaca","Finca","Detalle","Toro","Resultado","Categoría Interherd","Operario","Comentarios","Registró","Registrado el","Estado"];
+  const head = ["Fecha del evento","Categoría","Tipo","Vaca","Finca","Detalle","Toro","Resultado","Categoría","Operario","Comentarios","Registró","Registrado el","Estado"];
   const cell = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
   const lines = rows.map(r=>[String(r.date || "").slice(0, 10), cat(r.cat), r.title, r.cow, r.farm ? farmName(r.farm) : "", r.detail,
     r.raw?.bull, r.raw?.result, r.raw?.category, r.raw?.operator, r.raw?.comments, rgWho(r.who), rgTime(r.when),
@@ -3639,15 +3638,13 @@ function rgDraw(){
   const pendRows = rows.filter(r=>r.status==="pendiente");
   const byType = (pend ? all : all.filter(r=>!rgPick.who || rgWho(r.who)===rgPick.who)).reduce((g,r)=>{ g[r.title] = (g[r.title]||0) + 1; return g; }, {});
   const byWho = all.filter(r=>!rgPick.title || r.title===rgPick.title).reduce((g,r)=>{ const n = rgWho(r.who); g[n] = (g[n]||0) + 1; return g; }, {});
-  const pill = st => st==="pendiente" ? `<span class="tag">⏳ pendiente Interherd</span>` : st==="en Interherd" ? `<span class="tag" style="background:var(--s0);color:#fff">✓ en Interherd</span>`
-    : st==="borrado" ? `<span class="tag" style="background:var(--line);color:var(--ink)">borrado</span>` : "";
+  const pill = st => st==="borrado" ? `<span class="tag" style="background:var(--line);color:var(--ink)">borrado</span>` : "";
   const rgDay = w => String(w).length===10 ? String(w) : new Date(w).toLocaleDateString("en-CA", { timeZone:"America/Bogota" });   // día en Colombia
   const days = [...new Set(rows.map(r=>rgDay(r.when)))];
   $("rgBody").innerHTML = `${notes.map(n=>`<div class="warn" style="margin-bottom:10px">${esc(n)}</div>`).join("")}
-    <div class="rpk" style="margin-bottom:14px"><div><b>${rows.length}</b><span>${pend ? "pendientes de pasar a Interherd" : "registros"}</span></div>
-      <div><b>${pendRows.length}</b><span>pendientes de Interherd</span></div>
+    <div class="rpk" style="margin-bottom:14px"><div><b>${rows.length}</b><span>registros</span></div>
       <div><b>${Object.keys(byWho).length}</b><span>personas</span></div>
-      <div><b>${rows.filter(r=>r.status==="en Interherd").length}</b><span>ya en Interherd</span></div></div>
+</div>
     ${Object.keys(byType).length ? `<div class="card"><b>${pend ? "⏳ Falta pasar a Interherd" : s.cat ? (RG_CATS.find(c=>c[0]===s.cat)[1] + " · subcategorías") : "Por tipo"}</b> <span class="sub">· toca para filtrar</span>
       <div class="list">${Object.entries(byType).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<button class="chip ${rgPick.title===t ? "on" : ""}" data-rgt="${esc(t)}">${esc(t)}: <b>${n}</b></button>`).join("")}</div></div>` : ""}
     ${!canSee("registros_todos") ? "" : `<div class="card"><b>👤 Quién registró</b><div class="list">${Object.entries(byWho).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<button class="chip ${rgPick.who===t ? "on" : ""}" data-rgw="${esc(t)}">${esc(t)}: <b>${n}</b></button>`).join("") || `<span class="sub">—</span>`}</div></div>`}
@@ -3666,7 +3663,7 @@ function rgDraw(){
 // ── Registros en tablas: cada tipo en su tabla desplegable (nacimientos, partos, servicios, secados, pesajes, leche diaria…)
 const RG_T_ORDER = ["Nacimientos","Parto","Servicio","Secado","Pesaje de leche","Leche diaria","Celo"];
 const rgCowB = id => id ? `<button class="lnk" data-cow="${esc(id)}" style="font-weight:800">${esc(id)}</button>` : "—";
-const rgStI = r => r.status==="pendiente" ? `<span title="pendiente de Interherd">⏳</span>` : r.status==="en Interherd" ? `<span title="ya en Interherd" style="color:var(--s0)">✓</span>` : "";
+const rgStI = () => "";   // Mykau es la base principal (Juan 29/11/2026): ya no se marca pendiente / en Interherd
 const rgN = v => v==null || v==="" ? "—" : (+v).toLocaleString("es-CO", { maximumFractionDigits:1 });
 const RG_SEX = { H:"Hembra", M:"Macho" }, RG_FATE = { keep:"queda", sell:"venta", sold:"venta", dead:"muerta" };
 function rgTbl(key, icon, title, rows, cols, open){
@@ -3733,7 +3730,7 @@ function rgTables(rows0, pend){
     .sort((a, b)=>(RG_T_ORDER.indexOf(a) + 1 || 99) - (RG_T_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b))
     .forEach(t=>{ const xs = by[t].slice().sort(dsc).map(r=>({ ...r, _r:r }));
       out.push(rgTbl("o_" + t, xs[0].icon, t, xs, [fecha, ...(xs.some(r=>r.cow) ? [{ t:"Vaca", v:r=>rgCowB(r.cow) }] : []),
-        { t:"Detalle", v:r=>esc(r.detail || ""), w:180 }, ...(xs.some(r=>r.status==="pendiente" || r.status==="en Interherd") ? [{ t:"", v:rgStI }] : []), who], false)); });
+        { t:"Detalle", v:r=>esc(r.detail || ""), w:180 }, who], false)); });
   return out.join("") + (nDel ? `<div class="sub" style="margin:4px 4px 12px">${nDel} registro${nDel===1 ? "" : "s"} borrado${nDel===1 ? "" : "s"} no se muestra${nDel===1 ? "" : "n"} (están en 📋 Lista)</div>` : "");
 }
 // lo que se carga aparte: fotos de las crías y el producto de cada secado
@@ -4436,8 +4433,7 @@ function renderWeigh(focus){
     <div class="card"><b>Pesados ${fmt(d.date)}</b> <span class="sub">· toca el número para ver la curva</span>
       ${tnListHtml(d, rows, bad, grp, lotNames)}
     </div>
-    ${rows.length ? `<button class="btn" id="tnUp" style="font-size:18px;padding:14px">Guardar y subir (${rows.filter(r=>!r.sent).length} sin subir)</button>
-      ${canSee("vacas_pendientes") ? `<button class="btn ghost" id="tnTxt" style="margin-top:8px">⬇️ Descargar .txt para Interherd</button>` : ""}` : ""}`;
+    ${rows.length ? `<button class="btn" id="tnUp" style="font-size:18px;padding:14px">Guardar y subir (${rows.filter(r=>!r.sent).length} sin subir)</button>` : ""}`;
   if (focus) $("tnId").focus();   // solo al abrir o al agregar un animal (no al escoger insumo o marcar a quién se aplica)
 }
 // lista de pesados: ordenar, filtrar (grupo, peso, edad) y dividir un lote por peso sin exportar
@@ -8872,8 +8868,7 @@ async function openExit(ev, preType){
 
 // termo del que sale la pajilla: el del lote de la vaca (R 1 → R1, JCAL → JCAL…); si no tiene, el Principal
 const svTank = (pen, tanks) => (tanks||[]).find(t=>t.code===String(pen||"").toUpperCase().replace(/\s/g, ""))?.code || "PRINCIPAL";
-const pendTag = e => (e.sync_status && e.sync_status!=="pending" ? ` <span class="tag" style="background:var(--s0);color:#fff">✓ en Interherd</span>` : ` <span class="tag">⏳ falta en Interherd</span>`)
-  + `${(e.sync_status==="pending" || !e.sync_status) && (e.created_by===me || isAdmin) || isMain() ? `${["calving","service","heat","dry_off","exit","weight","abortion","embryo_loss"].includes(e.event_type)
+const pendTag = e => `${(e.sync_status==="pending" || !e.sync_status) && (e.created_by===me || isAdmin) || isMain() ? `${["calving","service","heat","dry_off","exit","weight","abortion","embryo_loss"].includes(e.event_type)
   ? ` <button class="del" data-edit="${e.id}" style="color:var(--accent)">editar</button>` : ""}` : ""}`;
 // registros que llegaron de Interherd: solo el administrador principal los puede borrar (quedan en la papelera)
 const ihDel = e => "";
@@ -8935,7 +8930,7 @@ async function svNear(ids, date, skipId){
   }
   return out;
 }
-const svTxt = x => `${fmt(x.event_date)} · toro ${x.bull || "—"}${x.operator ? " · " + x.operator : ""}${x.details?.straws > 1 ? ` · ${x.details.straws} pajillas` : ""}${x.sync_status==="pending" ? " (pendiente Interherd)" : ""}`;
+const svTxt = x => `${fmt(x.event_date)} · toro ${x.bull || "—"}${x.operator ? " · " + x.operator : ""}${x.details?.straws > 1 ? ` · ${x.details.straws} pajillas` : ""}`;
 async function openReg(type, ev){
   const d = lastCowData; if (!d) return;
   if (["calving", "abortion", "embryo_loss"].includes(type)) return openCalving(ev);
@@ -9430,7 +9425,7 @@ async function cvCheckOpen(){
     // si ese día hubo chequeo en la finca, el reporte reproductivo se actualiza
     const { data:rc } = await sb.from("repro_checks").select("id").eq("farm_id", c.farm_id).eq("check_date", D).maybeSingle();
     if (rc){ const rr = await sb.rpc("repro_check_refresh", { p_farm:c.farm_id, p_date:D }); if (!rr.error) rpRows = null; }
-    close(); toast(`${r.cat} de la ${c.id} guardado ✓ (pendiente de pasar a Interherd)`); loadCow(c.id); loadPending();
+    close(); toast(`${r.cat} de la ${c.id} guardado ✓`); loadCow(c.id); loadPending();
   }
   bg.addEventListener("click", e=>{
     const t = e.target, q = a => t.closest(`[${a}]`)?.getAttribute(a);
@@ -9523,10 +9518,10 @@ function phRender(){
       ${rows.map((r, i)=>`<tr style="${i===0 ? "font-weight:800" : ""}">
         <td>${phCanDel(r) ? `<button class="del" data-phdel="${r.id}" title="Borrar">🗑</button>` : ""}</td>
         <td>${r.start_date ? fmt(r.start_date) : `<span class="sub">antes</span>`}</td><td>${fname(r)}</td><td><b>${esc(r.pen || "—")}</b>${i===0 ? ` <span class="tag">actual</span>` : ""}</td>
-        <td class="sub">${esc(PH_SRC[r.source] || r.source)}${r.event_id && p.ev[r.event_id]?.sync_status==="pending" ? " ⏳" : ""}</td>
+        <td class="sub">${esc(PH_SRC[r.source] || r.source)}</td>
         <td class="sub">${r.created_by ? esc(rgWho(r.created_by)) : "—"}</td></tr>`).join("") || `<tr><td colspan="6"><div class="empty">Sin historial</div></td></tr>`}
     </table></div>
-    <div class="sub" style="margin-top:6px">⏳ = falta pasarlo a Interherd. Los partos y secados se corrigen desde el parto o el secado.</div>
+    <div class="sub" style="margin-top:6px">Los partos y secados se corrigen desde el parto o el secado.</div>
     ${a ? `<div class="card" style="margin:10px 0 0;padding:10px">
         <b>Agregar grupo</b>
         <label>Fecha</label><input type="date" id="phDate" value="${esc(a.date)}" max="${today()}">
@@ -9561,7 +9556,7 @@ async function phClick(e){
     if (r.event_id){
       if (!confirm(`¿Borrar el traslado del ${fmt(r.start_date)} a ${r.pen}?\nLa vaca vuelve a su grupo anterior.`)) return;
       const { data, error } = await sb.from("cow_events").delete().eq("id", r.event_id).select("id");
-      if (error || !data?.length) return alert("No se pudo borrar" + (error ? ": " + error.message : ": ya pasó a Interherd o no lo registraste tú"));
+      if (error || !data?.length) return alert("No se pudo borrar" + (error ? ": " + error.message : ": no lo registraste tú"));
       toast("Traslado borrado"); loadPending();
     } else {
       if (!confirm(`¿Quitar del historial el grupo ${r.pen}${r.start_date ? " del " + fmt(r.start_date) : ""}?\n(No mueve la vaca)`)) return;
@@ -10578,11 +10573,8 @@ document.addEventListener("pointerup", swEnd); document.addEventListener("pointe
 async function delReg(id){
   const { data:it } = await sb.from("cow_events").select("cow_id,event_type,event_date,sync_status").eq("id", id).maybeSingle();
   const what = it ? `${EV[it.event_type] || it.event_type} del ${fmt(it.event_date)} (vaca ${it.cow_id})` : "este registro";
-  if (!confirm(it && it.sync_status && it.sync_status!=="pending"
-      ? `¿Borrar ${what}?
-Ya estaba en Interherd: bórralo también allá. Queda en la papelera de Mykau.`
-      : `¿Borrar ${what}?
-Aún no estaba en Interherd.`)) return;
+  if (!confirm(`¿Borrar ${what}?
+Queda en la papelera de Mykau.`)) return;
   const { data, error } = await sb.from("cow_events").delete().eq("id", id).select("id");
   if (error || !data?.length) { alert("No se pudo borrar" + (error ? ": "+error.message : " (sin permiso)")); return; }
   toast("Registro borrado"); if (currentCow) loadCow(currentCow); loadPending();
@@ -10592,9 +10584,9 @@ Aún no estaba en Interherd.`)) return;
 async function loadPending(){
   // la lista de pendientes ya no va en la hoja de vida: está en Registros (el número sale en su ícono)
   $("pend").innerHTML = ""; $("badgeRepro").classList.add("hidden");
+  // Mykau es la base principal (Juan 29/11/2026): ya no hay "pendientes de pasar a Interherd"
+  const bg = $("badgeReg"); if (bg) bg.classList.add("hidden");
   if (!canSee("vacas_pendientes") && !canSee("registros_ver")) return;
-  const { count } = await sb.from("cow_events").select("id", { count:"exact", head:true }).eq("source","app").eq("sync_status","pending");
-  const bg = $("badgeReg"); if (bg){ bg.textContent = count || ""; bg.classList.toggle("hidden", !count); }
   trNegBadge();
   return;
   const { data, error } = await sb.from("cow_events").select("id,cow_id,event_date,event_type,bull,operator,category,comments,details,cows(herd)")
@@ -12031,7 +12023,7 @@ async function flushCheck(){
     todo.forEach(([, r])=>{ r.up = true; }); jset(key, res); sent += todo.length;
   }
   jset("ckOutbox", left); ckFlushing = false; updCheckNet();
-  if (sent){ toast(`${sent} resultados subidos ✓ (pendientes de pasar a Interherd)`); loadPending(); }
+  if (sent){ toast(`${sent} resultados subidos ✓`); loadPending(); }
   else if (left.length) toast("No se pudo subir: queda guardado en el celular");
   if (!$("tabChequeo").classList.contains("hidden") && ckData){ ckRes = jget(ckKey(ckFarmSel(), ckD()), {}); ckRender(); }
 }
