@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611292026"></script>
-<script src="clientes.js?v=202611292026"></script>
+<script src="config.js?v=202611292054"></script>
+<script src="clientes.js?v=202611292054"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -1378,7 +1378,10 @@ $("homeSearch").addEventListener("submit", e=>{ e.preventDefault(); const v = $(
   if (v){ $("hq").value = ""; $("hq").blur(); $("cq").value = v; openCow(v); } });
 // orden de los íconos: el que cada persona escoja (se guarda en el celular); los módulos nuevos van al final
 const homeApps = () => document.querySelector("#tabInicio .apps");
-const HOME_DEFAULT = [...document.querySelectorAll("#tabInicio .apps .appicon")].map(a=>a.getAttribute("href"));
+// orden de entrada de Mykau Clientes (Juan 29/11/2026); los demás módulos siguen después, en su orden de siempre
+const HOME_MKC = ["#vacas", "#rapido", "#racion", "#chequeo", "#listas", "#reporte", "#registros", "#leche", "#diaria"];
+const HOME_DEFAULT = (base => window.MKC ? [...HOME_MKC.filter(h=>base.includes(h)), ...base.filter(h=>!HOME_MKC.includes(h))] : base)
+  ([...document.querySelectorAll("#tabInicio .apps .appicon")].map(a=>a.getAttribute("href")));
 function applyHomeOrder(){
   const box = homeApps(), order = jget0("homeOrder", null) || HOME_DEFAULT;
   const all = [...box.querySelectorAll(".appicon")], by = h => all.find(a=>a.getAttribute("href")===h);
