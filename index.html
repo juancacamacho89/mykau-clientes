@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611301531"></script>
-<script src="clientes.js?v=202611301531"></script>
+<script src="config.js?v=202611301609"></script>
+<script src="clientes.js?v=202611301609"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -182,6 +182,14 @@ svg text{fill:var(--muted);font-size:11px}
   margin:0 -16px -16px;display:flex;gap:10px;align-items:center;z-index:4}
 .mkbar div{flex:1;font-size:13px}
 .mkbar b{font-size:16px}
+/* menú de abajo (Juan 30/11/2026): Inicio · Mis vacas · Reportes · Registros */
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:800;display:flex;justify-content:space-around;background:var(--accent);
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.25)}
+.bnav a{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;color:rgba(255,255,255,.78);text-decoration:none;font-size:11px;padding:3px 0}
+.bnav a .ic{font-size:21px;line-height:1.1}
+.bnav a.on{color:#fff;font-weight:800}
+.bnav a.on .ic{transform:scale(1.12)}
+#app{padding-bottom:84px}
 .back{background:none;border:0;color:var(--accent);font-size:34px;line-height:1;padding:0 6px 4px 0;cursor:pointer;font-weight:300}
 
 /* Hoja de vida */
@@ -362,7 +370,7 @@ details.lac td{padding:6px 8px}
           <path d="M12 32q15 5 30 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-opacity=".75"/>
           <path d="M9 39q18 6 36 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-opacity=".5"/>
         </svg></span><b>Chequeo repro</b><i class="badge hidden" id="badgeCheq"></i></a>
-        <a class="appicon hidden" href="#reporte" data-perm="reporte_ver produccion_ver calidad_ver"><span class="ic" style="--g1:#b48cff;--g2:#6b3fd6">📊</span><b>Reportes</b></a>
+        <!-- 📊 Reportes: ya no va en el Inicio, está en la barra de abajo (Juan 30/11/2026) -->
         <a class="appicon hidden" href="#registros" data-perm="registros_ver"><span class="ic" style="--g1:#9aa9bd;--g2:#4b5a70">🗂️</span><b>Registros</b><i class="badge hidden" id="badgeReg"></i></a>
         <a class="appicon hidden" href="#pastos" data-perm="pastos_ver pastos_registrar"><span class="ic" style="--g1:#a8e063;--g2:#3c8d2f"><svg viewBox="0 0 48 48" aria-hidden="true">
           <path d="M24 44C23 30 20 18 13 8c9 6 14 18 14 36z" fill="#fff"/>
@@ -627,6 +635,12 @@ details.lac td{padding:6px 8px}
       </header>
       <div id="cfBody"><div class="card"><div class="empty">Cargando…</div></div></div>
     </section>
+    <nav class="bnav" id="bnav">
+      <a href="#" data-bnav=""><span class="ic">🏠</span>Inicio</a>
+      <a href="#vacas" data-bnav="vaca" data-perm="vacas_ver"><span class="ic">🐄</span>Mis vacas</a>
+      <a href="#reporte" data-bnav="reporte" data-perm="reporte_ver produccion_ver calidad_ver"><span class="ic">📊</span>Reportes</a>
+      <a href="#registros" data-bnav="registros" data-perm="registros_ver"><span class="ic">📋</span>Registros</a>
+    </nav>
     <div id="drawer" class="hidden">
       <nav>
         <div class="dw-head"><img src="logo.png" alt=""><div><b>Mykau</b><span id="dwWho"></span></div></div>
@@ -637,6 +651,7 @@ details.lac td{padding:6px 8px}
           <a class="dw-item" href="#config" data-drawer-go data-only="main" data-dw-newfarm><span class="dw-ic">🏡</span>Nueva finca<i>›</i></a>
           <a class="dw-item" href="#usuarios" data-drawer-go><span class="dw-ic">👥</span>Usuarios y permisos<i>›</i></a>
           <a class="dw-item" href="#finanzas" data-drawer-go data-only="main" data-dw-bn><span class="dw-ic">💵</span>Bonificaciones<i>›</i></a>
+          <a class="dw-item" href="#" data-drawer-go data-dw-pass><span class="dw-ic">🔑</span>Cambiar mi contraseña<i>›</i></a>
         </div>
       </nav>
     </div>
@@ -894,6 +909,30 @@ document.querySelectorAll(".logout").forEach(b=>b.addEventListener("click", asyn
 
 // ── Mykau Clientes · 🐄 Nueva vaca (☰ menú; Juan y perfiles Gerente): se crea en la finca escogida (Juan 27/11/2026) ──
 const newCowCan = () => !!window.MKC && (isMain() || /^Geren/i.test(myProfile || ""));
+// 🔑 cambiar (o crear) la contraseña del usuario que tiene la sesión abierta
+function passOpen(title){
+  const bg = document.createElement("div"); bg.className = "sheet-bg"; document.body.appendChild(bg);
+  bg.innerHTML = `<form class="sheet hsform" autocomplete="off"><h3>🔑 ${esc(title || "Cambiar mi contraseña")}</h3>
+    <label>Contraseña nueva (mínimo 6)</label><input type="password" id="pwNew" autocomplete="new-password">
+    <label>Repítela</label><input type="password" id="pwNew2" autocomplete="new-password">
+    <div class="err" id="pwErr"></div>
+    <button class="btn" id="pwSave" style="margin-top:12px">Guardar contraseña</button>
+    <button type="button" class="btn ghost" id="pwCancel" style="margin-top:8px">Cancelar</button></form>`;
+  const close = () => bg.remove();
+  bg.addEventListener("click", e=>{ if (e.target===bg || e.target.id==="pwCancel") close(); });
+  bg.querySelector("form").addEventListener("submit", async e=>{
+    e.preventDefault();
+    const a = $("pwNew").value, b = $("pwNew2").value, err = m => { $("pwErr").textContent = m; };
+    if (a.length < 6) return err("Debe tener al menos 6 caracteres.");
+    if (a!==b) return err("Las dos contraseñas no son iguales.");
+    if (!navigator.onLine) return err("Necesitas señal.");
+    $("pwSave").disabled = true;
+    const { error } = await sb.auth.updateUser({ password:a });
+    $("pwSave").disabled = false;
+    if (error) return err(/same|different/i.test(error.message) ? "Es igual a la que ya tenías." : /weak|short/i.test(error.message) ? "Es muy fácil: usa una más larga." : "No se pudo cambiar: " + error.message);
+    close(); toast("Contraseña cambiada ✓");
+  });
+}
 async function newCowOpen(){
   if (!navigator.onLine) return toast("Necesitas señal para crear la vaca");
   const [fr, lr] = await Promise.all([sb.from("farms").select("id,name,active").order("name"),
@@ -1041,6 +1080,7 @@ document.addEventListener("click", e=>{
   if (e.target.closest("[data-dw-bn]")){ finTab = "bn"; if (location.hash==="#finanzas") initFin(); }
   if (e.target.closest("[data-dw-newfarm]")){ cf.newFarm = true; if (location.hash==="#config") initConfig(); }
   if (e.target.closest("[data-dw-newcow]")){ e.preventDefault(); newCowOpen(); }
+  if (e.target.closest("[data-dw-pass]")){ e.preventDefault(); passOpen(); }
   if (e.target.id==="drawer" || e.target.closest("[data-drawer-go]")) $("drawer").classList.add("hidden");
 });
 
@@ -1093,7 +1133,9 @@ function upRender(){
       <label>Fincas</label><div class="list">${up.farms.map(f=>`<label class="chip" style="gap:6px"><input type="checkbox" data-upfarm="${f.id}" ${(x.farms || []).map(Number).includes(f.id) ? "checked" : ""} style="width:18px;height:18px"> ${esc(f.name)}</label>`).join("")}</div>
       <label>Cargo / notas</label><input id="upNotes" value="${esc(x.notes || "")}">
       <div class="err" id="upErr"></div>
-      <div class="btns"><button class="btn ghost" data-upcancel>Cancelar</button><button class="btn" data-upsave>Guardar</button></div></div>`;
+      <div class="btns"><button class="btn ghost" data-upcancel>Cancelar</button><button class="btn" data-upsave>Guardar</button></div>
+      ${!x._new && upCanTouch(x.profile) ? `<button class="btn ghost" data-uppass style="margin-top:8px">🔑 Ponerle contraseña nueva</button>
+        <div class="sub" style="margin-top:4px">Para cuando se le olvide: escribes una, se la dices y él la cambia en ☰ → 🔑 Cambiar mi contraseña. Si todavía no tiene cuenta, se le crea.</div>` : ""}</div>`;
     $("upBody").innerHTML = tabs + `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><b>${up.users.length} usuarios</b>
         ${e?._new ? "" : `<button class="btn ghost" data-upnew style="width:auto">＋ Nuevo usuario</button>`}</div>
       ${e?._new ? form(e) : ""}
@@ -1128,6 +1170,21 @@ $("upBody").addEventListener("click", async e=>{
   if (t.closest("[data-upnew]")){ up.edit = { _new:true, name:"", email:"", profile:up.profiles.find(p=>p.name!=="Admin Principal")?.name, farms:[], notes:"" }; return upRender(); }
   if (q("data-upedit")){ const x = up.users.find(u=>u.email===q("data-upedit")); up.edit = { ...x, farms:[...(x.farms || [])] }; return upRender(); }
   if (t.closest("[data-upcancel]")){ up.edit = null; return upRender(); }
+  if (t.closest("[data-uppass]")){   // 🔑 contraseña nueva para quien la olvidó (función admin-set-password; Juan 30/11/2026)
+    const x = up.edit, pw = (prompt(`Contraseña nueva para ${x.name || x.email} (mínimo 6):`) || "").trim(); if (!pw) return;
+    if (pw.length < 6) return toast("Mínimo 6 caracteres");
+    if (!navigator.onLine) return toast("Necesitas señal");
+    const b = t.closest("[data-uppass]"); b.disabled = true;
+    const { data, error } = await sb.functions.invoke("admin-set-password", { body:{ email:x.email, password:pw } });
+    b.disabled = false;
+    let msg = data?.error; if (error && !msg){ try{ msg = (await error.context?.json?.())?.error; }catch(e){} }
+    if (error || !data?.ok) return toast("No se pudo: " + (msg || error?.message || "error"));
+    return alert(`${data.created ? "Cuenta creada" : "Contraseña cambiada"} ✓
+
+${x.email}
+Contraseña: ${pw}
+
+Díselo y que la cambie en ☰ → 🔑 Cambiar mi contraseña.`); }
   if (t.closest("[data-upsave]")){
     const x = up.edit, err = m => { $("upErr").textContent = m; };
     const row = { name:$("upName").value.trim(), email:(x._new ? $("upEmail").value : x.email).trim().toLowerCase(), profile:$("upProf").value,
@@ -1375,13 +1432,30 @@ $("cfBody").addEventListener("click", async e=>{
     toast("Configuración guardada ✓"); await cfgLoad(); await cfLoad(); return cfRender(); }
 });
 // botón ‹ de cada pantalla: vuelve al inicio
-document.addEventListener("click", e=>{ if (e.target.closest("[data-home]")) { location.hash = ""; window.scrollTo({top:0}); } });
+// ‹ de arriba: vuelve a la pantalla anterior (Juan 30/11/2026); si no hay anterior, al Inicio
+const navStack = [location.hash || "#"];
+window.addEventListener("hashchange", ()=>{
+  const h = location.hash || "#";
+  if (navStack.length > 1 && navStack[navStack.length - 2]===h) navStack.pop(); else if (navStack[navStack.length - 1]!==h) navStack.push(h);
+  if (navStack.length > 50) navStack.splice(0, navStack.length - 50);
+  bnavMark();
+});
+function bnavMark(){
+  const h = decodeURIComponent(location.hash.slice(1));
+  document.querySelectorAll("#bnav [data-bnav]").forEach(a=>{ const k = a.dataset.bnav; a.classList.toggle("on", k ? h.startsWith(k) : !h); });
+}
+document.addEventListener("click", e=>{
+  if (!e.target.closest("[data-home]")) return;
+  if (navStack.length > 1) history.back(); else location.hash = "";
+  window.scrollTo({top:0});
+});
+document.addEventListener("click", e=>{ if (e.target.closest("#bnav a")) window.scrollTo({top:0}); });
 $("homeSearch").addEventListener("submit", e=>{ e.preventDefault(); const v = $("hq").value.trim().toUpperCase();
   if (v){ $("hq").value = ""; $("hq").blur(); $("cq").value = v; openCow(v); } });
 // orden de los íconos: el que cada persona escoja (se guarda en el celular); los módulos nuevos van al final
 const homeApps = () => document.querySelector("#tabInicio .apps");
 // orden de entrada de Mykau Clientes (Juan 29/11/2026); los demás módulos siguen después, en su orden de siempre
-const HOME_MKC = ["#vacas", "#rapido", "#racion", "#chequeo", "#listas", "#reporte", "#registros", "#leche", "#diaria"];
+const HOME_MKC = ["#vacas", "#rapido", "#racion", "#chequeo", "#listas", "#registros", "#leche", "#diaria"];   // Reportes está en la barra de abajo
 const HOME_DEFAULT = (base => window.MKC ? [...HOME_MKC.filter(h=>base.includes(h)), ...base.filter(h=>!HOME_MKC.includes(h))] : base)
   ([...document.querySelectorAll("#tabInicio .apps .appicon")].map(a=>a.getAttribute("href")));
 function applyHomeOrder(){
@@ -1390,7 +1464,7 @@ function applyHomeOrder(){
   [...order, ...HOME_DEFAULT.filter(h=>!order.includes(h))].forEach(h=>{ const a = by(h); if (a) box.appendChild(a); });
 }
 function renderHome(){
-  applyHomeOrder();
+  applyHomeOrder(); bnavMark();
   document.querySelectorAll("[data-perm]").forEach(el=>el.classList.toggle("hidden", !el.dataset.perm.split(" ").some(canSee)));
   $("homeDate").textContent = new Date().toLocaleDateString("es-CO", { weekday:"long", day:"numeric", month:"long" });
   homeAbx(); ivBadge(); homeJC(); homeTx(); homePush();
@@ -3369,6 +3443,11 @@ async function initRegistros(){
       const [farm, herd, pen, date, who] = d.dataset.rgmkd.split("|");
       box.innerHTML = await rgMkSheet(herd, pen, date, who);
     }, true);
+    // filtros por tipo y por quién registró: menús desplegables (Juan 30/11/2026)
+    $("rgBody").addEventListener("change", e=>{
+      if (e.target.id==="rgTSel"){ rgPick.title = e.target.value; return rgDraw(); }
+      if (e.target.id==="rgWSel"){ rgPick.who = e.target.value; return rgDraw(); }
+    });
     $("rgBody").addEventListener("click", async e=>{
       const t = e.target, ed = t.closest("[data-rged]"), dm = t.closest("[data-rgdm]");
       if (ed){ const [id, cow] = ed.dataset.rged.split("|"); rgEditAfter = +id; return openCow(cow); }
@@ -3759,9 +3838,8 @@ function rgDraw(){
     <div class="rpk" style="margin-bottom:14px"><div><b>${rows.length}</b><span>registros</span></div>
       <div><b>${Object.keys(byWho).length}</b><span>personas</span></div>
 </div>
-    ${Object.keys(byType).length ? `<div class="card"><b>${pend ? "⏳ Falta pasar a Interherd" : s.cat ? (RG_CATS.find(c=>c[0]===s.cat)[1] + " · subcategorías") : "Por tipo"}</b> <span class="sub">· toca para filtrar</span>
-      <div class="list">${Object.entries(byType).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<button class="chip ${rgPick.title===t ? "on" : ""}" data-rgt="${esc(t)}">${esc(t)}: <b>${n}</b></button>`).join("")}</div></div>` : ""}
-    ${!canSee("registros_todos") ? "" : `<div class="card"><b>👤 Quién registró</b><div class="list">${Object.entries(byWho).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<button class="chip ${rgPick.who===t ? "on" : ""}" data-rgw="${esc(t)}">${esc(t)}: <b>${n}</b></button>`).join("") || `<span class="sub">—</span>`}</div></div>`}
+    ${Object.keys(byType).length ? `<div class="card"><label style="margin-top:0">${s.cat ? esc(RG_CATS.find(c=>c[0]===s.cat)[1].replace(/^\S+\s/, "")) + " · tipo" : "Tipo de registro"}</label>
+      <select id="rgTSel"><option value="">Todos (${Object.values(byType).reduce((x, y)=>x + y, 0)})</option>${Object.entries(byType).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<option value="${esc(t)}" ${rgPick.title===t ? "selected" : ""}>${esc(t)} (${n})</option>`).join("")}</select></div>` : ""}
     <div class="sub" style="margin:0 4px 8px">Para borrar un registro: deslízalo a la izquierda y confirma.</div>
     ${s.view==="tablas" ? rgTables(rows, pend) : `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Registros</b>
       ${rows.length ? `<button class="btn ghost" id="rgTxt" style="width:auto;padding:6px 12px">⬇️ Exportar .txt (${rows.length})</button>` : ""}</div>${rgPick.title || rgPick.who ? ` <span class="sub">· ${[rgPick.title, rgPick.who].filter(Boolean).map(esc).join(" · ")} (${rows.length}) · <button class="lnk" data-rgclear="1">quitar filtro</button></span>` : ""}
@@ -4085,6 +4163,9 @@ function prDraw(){
   const lastD = Object.keys(byDay).sort().pop() || today();
   const acc = Object.fromEntries(years.map(y=>{ let a = 0; const v = []; for (let d = y + "-01-01"; d <= y + "-12-31"; d = addDays(d, 7)){ for (let k = 0; k < 7; k++){ const x = byDay[addDays(d, k)]; if (x && addDays(d, k).startsWith(y)) a += x.L; } v.push(d > lastD ? null : a); } return [y, v]; }));
   const accX = []; for (let d = "2001-01-01"; d <= "2001-12-31"; d = addDays(d, 7)) accX.push(d);
+  // acumulado del año mes a mes, en barras como en el Programa de Seguimiento (Juan 30/11/2026)
+  const accM = Object.fromEntries(years.map(y=>{ let a = 0; return [y, MES.map((m, i)=>{ const mm = y + "-" + String(i + 1).padStart(2, "0");
+    const ds = Object.values(byDay).filter(v=>v.d.startsWith(mm)); if (!ds.length) return null; a += ds.reduce((t, x)=>t + (x.L || 0), 0); return a; })]; }));
   const dest = [["Tanque", cur.tank, "--c1"], ["Terneras", cur.calves, "--c3"], ["Personal", cur.staff, "--c4"], ["Antibiótico (se bota)", cur.abx, "--s4"]];
   $("prOut").innerHTML = prWeekTable() + (cur.n ? `
     <div class="rpk" style="margin-bottom:14px">
@@ -4112,7 +4193,7 @@ function prDraw(){
     <div class="card"><b>📅 Mes a mes por año</b>
       <div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${PR_MET.map(([k,t])=>`<button class="${s.met===k?"on":""}" data-prmet="${k}">${t}</button>`).join("")}</div></div>
       <div id="prC5"></div></div>
-    <div class="card"><b>📈 Leche acumulada en el año</b><div id="prC6"></div></div>`
+    <div class="card"><b>📈 Leche acumulada en el año</b><div class="sub">Litros sumados desde enero hasta cada mes · cada color es un año</div><div id="prC6"></div></div>`
     : `<div class="card"><div class="empty">Sin datos de leche en ese período</div></div>`);
   if (!cur.n) return;
   const fd = (d, long) => long ? new Date(d + "T12:00").toLocaleDateString("es-CO", { weekday:"short", day:"numeric", month:"short", year:"numeric" }) : fmt(d).slice(0,5);
@@ -4124,8 +4205,7 @@ function prDraw(){
   prLine($("prC3"), { xs, fx:fd, fy:n1, series:penSeries(x=>x.concCow) });
   prLine($("prC4"), { xs, fx:fd, fy:n1, series:penSeries(x=>x.LperKg) });
   prBarsMonth($("prC5"), { years, data:ymData, fy:fyMet });
-  prLine($("prC6"), { xs:accX, fy:v=>v >= 1e6 ? n1(v/1e6) + " M" : n0(v/1e3) + " k", fx:(d, long)=>long ? "Semana del " + d.slice(8,10) + " " + MES[+d.slice(5,7) - 1] : MES[+d.slice(5,7) - 1],
-    series:years.map(y=>({ name:y, color:PR_YEAR_C(y), vals:acc[y] })) });
+  prBarsMonth($("prC6"), { years, data:accM, fy:v=>v==null ? "—" : v >= 1e6 ? n1(v/1e6) + " M" : n0(v/1e3) + " k" });
 }
 
 // ── Reportes: contenedor (Reproducción · Producción · Pastos) ──
