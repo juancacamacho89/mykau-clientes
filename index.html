@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611301509"></script>
-<script src="clientes.js?v=202611301509"></script>
+<script src="config.js?v=202611301531"></script>
+<script src="clientes.js?v=202611301531"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -1921,6 +1921,8 @@ const HS_ROUTES = ["IM","IV","SC","Intramamaria","Intrauterina","Oral","Tópica"
 let hsCat = null, hsFarm = null, hsForm = null, hsReady = false;
 // Salud en 2 partes: 🚨 Reportar enfermo (operarios) · 🩺 Tratamientos (tablero, diagnóstico y corrección)
 const HS_SX = ["Tos","Fiebre","Bajó la leche","Decaída","No come","Caída"];
+// lista desplegable de síntomas (Juan 30/11/2026): las terneras sin metritis ni retención
+const HS_SX_ANI = { vaca:[...HS_SX, "Retención de placenta", "Metritis", "Intoxicación", "Cólico"], ternera:[...HS_SX.filter(x=>x!=="Bajó la leche"), "Intoxicación", "Cólico"] };
 let hsPart = store.get("hsPart") || "", hsRep = null;
 const hsParts = () => [...(canDo("salud_reportar") ? [["rep","🚨 Reportar enfermo"]] : []),
                        ...(canSee("salud_ver") || canDo("salud_tratar") || canDo("salud_aplicar") ? [["tx","🩺 Tratamientos"]] : [])];
@@ -2203,8 +2205,9 @@ function renderHsReport(list, partSel){
     <div class="chips" style="margin-top:8px">${[["vaca","🐄 Vaca"],["ternera","🐮 Ternera"]].map(([v,t])=>`<button class="${r.animal===v?"on":""}" data-hrani="${v}">${t}</button>`).join("")}</div>
     <label>N° de ${r.animal==="ternera" ? "ternera" : "vaca"}</label><input id="hrCow" inputmode="text" autocapitalize="characters" value="${esc(r.cow_id)}" style="font-size:26px;font-weight:800">
     <label>Fecha</label><input type="date" id="hrDate" value="${r.start_date}" max="${t0}">
-    <label>¿Qué tiene? (toca todo lo que veas)</label>
-    <div class="chips">${HS_SX.map(x=>chip("data-hrsx", x, r.sx.includes(x))).join("")}${chip("data-hrsx", "Otro", r.sx.includes("Otro"))}</div>
+    <label>¿Qué tiene? (escoge de la lista; puedes agregar varios)</label>
+    <select id="hrSxSel" style="font-size:17px">${opt("", r.sx.length ? "＋ agregar otro…" : "— escoge —", true)}${[...(HS_SX_ANI[r.animal] || HS_SX_ANI.vaca), "Otro"].filter(x=>!r.sx.includes(x)).map(x=>opt(x, x, false)).join("")}</select>
+    ${r.sx.length ? `<div class="chips" style="margin-top:6px">${r.sx.map(x=>`<button class="on" data-hrsx="${esc(x)}">${esc(x)} ✕</button>`).join("")}</div>` : ""}
     ${r.sx.includes("Otro") ? `<input id="hrOther" value="${esc(r.other)}" placeholder="¿Qué más tiene?" style="margin-top:6px">` : ""}
     <label>¿Le aplicó algún tratamiento?</label>
     <div class="chips"><button class="${!r.treated?"on":""}" data-hrtx="0">No</button><button class="${r.treated?"on":""}" data-hrtx="1">Sí</button></div>
@@ -2230,6 +2233,11 @@ function renderHsReport(list, partSel){
         <div class="sub">${t.diagnosis==="Sin diagnóstico" ? "⏳ esperando diagnóstico" : `✅ ${esc(t.diagnosis)}`}${t.treatment_items?.length ? " · " + t.treatment_items.map(i=>esc(hsSupply(i.supply_code)?.name || i.supply_code)).join(", ") : ""}</div></div>`).join("")
         || `<div class="empty">Ningún reporte</div>`}</div>`;
 }
+$("hsBody").addEventListener("change", e=>{
+  if (e.target.id!=="hrSxSel" || !hsRep || !e.target.value) return;
+  hrReadInputs(); if (!hsRep.sx.includes(e.target.value)) hsRep.sx.push(e.target.value);
+  renderHsReport(hsListCache(), hsPartSel());
+});
 function hrReadInputs(){
   if (!hsRep) return;
   hsRep.cow_id = ($("hrCow")?.value || "").trim().toUpperCase(); hsRep.start_date = $("hrDate")?.value || today();
@@ -2362,7 +2370,7 @@ $("hsBody").addEventListener("click", async e=>{
   if (hsRep && t.closest("[data-hrani],[data-hrsx],[data-hrtx],[data-hrrm],#hrAdd,#hrSave")){
     hrReadInputs();
     const a = t.closest("[data-hrani]"), sx = t.closest("[data-hrsx]"), tx = t.closest("[data-hrtx]"), rm = t.closest("[data-hrrm]");
-    if (a) hsRep.animal = a.dataset.hrani;
+    if (a){ hsRep.animal = a.dataset.hrani; hsRep.sx = hsRep.sx.filter(x=>x==="Otro" || (HS_SX_ANI[hsRep.animal] || []).includes(x)); }
     else if (sx){ const v = sx.dataset.hrsx; hsRep.sx = hsRep.sx.includes(v) ? hsRep.sx.filter(x=>x!==v) : [...hsRep.sx, v]; }
     else if (tx) hsRep.treated = tx.dataset.hrtx==="1";
     else if (rm) hsRep.items.splice(+rm.dataset.hrrm, 1);
