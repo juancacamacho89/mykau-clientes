@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611292008"></script>
-<script src="clientes.js?v=202611292008"></script>
+<script src="config.js?v=202611292026"></script>
+<script src="clientes.js?v=202611292026"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -1594,7 +1594,7 @@ async function loadCow(id){
   }
   // Interherd reutiliza números: solo lo ocurrido desde que nació este animal
   const since = c.birth_date || "1900-01-01";
-  const [ev, milk, kids, calf, photo, conc, mast] = await Promise.all([
+  const [ev, milk, kids, calf, photo, conc, mast, damQ] = await Promise.all([
     sb.from("cow_events").select("id,event_date,event_type,result,bull,operator,category,days_value,weight_kg,body_condition,comments,source,sync_status,created_by,details")
       .eq("cow_id", id).gte("event_date", since).order("event_date").order("id"),
     sb.from("cow_milk").select("test_date,total_kg,adjusted_kg").eq("cow_id", id).gte("test_date", since).not("total_kg","is",null).order("test_date"),
@@ -1604,7 +1604,11 @@ async function loadCow(id){
     c.photo_path ? sb.storage.from("cow-photos").createSignedUrl(c.photo_path, 3600) : Promise.resolve({data:null}),
     sb.from("cow_concentrate").select("rec_date,kg_day").eq("cow_id", id).gte("rec_date", since).order("rec_date"),
     sb.from("cow_mastitis").select("*").eq("cow_id", id).gte("check_date", since).order("check_date"),
+    c.dam ? sb.from("cows").select("id,birth_date").eq("id", c.dam).maybeSingle() : Promise.resolve({ data:null }),
   ]);
+  // la madre: Interherd reutiliza números (Juan 29/11/2026: la madre de la 2532 es la 1891 vieja, no la ternera 1891 de hoy).
+  // Si la vaca que hoy tiene ese número nació después de la hija (o menos de 18 meses antes), no es la madre.
+  const damB = damQ?.data?.birth_date, damOk = !c.dam || !damB || !c.birth_date ? null : damB <= addDays(c.birth_date, -540);
   // tratamientos, vacunas y purgas (módulo Salud e Ingreso rápido)
   const tx = await sb.from("treatments_cow").select("id,start_date,diagnosis,protocol,prescribed_by,notes,outcome,created_by,treatment_items(supply_code,dose,unit,route,days)")
     .eq("cow_id", id).gte("start_date", since).order("start_date", { ascending:false }).limit(100);
@@ -1620,7 +1624,8 @@ async function loadCow(id){
   addRecent(id);
   // leche AJUSTADA al total del tanque (Leche diaria) cuando la hay: la misma de Suplementación, lactancias y 305 días
   renderCow({ cow:c, events, milk:(milk.data||[]).map(m=>({ ...m, raw_kg:m.total_kg, total_kg:m.adjusted_kg ?? m.total_kg })), conc:conc.data||[], mast:mast.data||[], kids:kids.data||[], calf:calf.data,
-              photoUrl:photo.data?.signedUrl, bulls:Object.fromEntries((bulls||[]).map(b=>[b.code,b.name])), tx:tx.data || [], lacto:lcp.data || null });
+              photoUrl:photo.data?.signedUrl, bulls:Object.fromEntries((bulls||[]).map(b=>[b.code,b.name])), tx:tx.data || [], lacto:lcp.data || null,
+              damOk, damB });
 }
 
 const EV = { weight:"Peso", service:"Servicio", calving:"Parto", preg_check:"Diag. preñez", ultrasound:"Ecografía",
@@ -1741,7 +1746,7 @@ function renderCow(d){
     </div>` : ""}
     ${canSee("vacas_datos") ? `<div class="gene">
       <span>Padre</span><div>${bullTxt(c.sire, bulls)}</div>
-      <span>Madre</span><div>${c.dam ? `<button class="lnk" data-cow="${esc(c.dam)}">${esc(c.dam)}</button>` : "—"}</div>
+      <span>Madre</span><div>${damLink(c, d)}</div>
       <span>Abuelo mat.</span><div>${bullTxt(c.maternal_grandsire, bulls)}</div>
     </div>` : ""}
     ${calf && canSee("terneras_historial") ? `<div class="calf-note">🫁 <b>De ternera:</b> ${exams.length} ecografía${exams.length===1?"":"s"} · score máx ${exams.length?badge(Math.max(...exams.map(e=>+e.score))):"—"}
@@ -9502,6 +9507,10 @@ const plDoneBy = (pl, evs) => pl.status==="done" ? { event_date:pl.done_date } :
 // ── 📈 Vida productiva (hoja de vida): índice de clasificación (vista cow_merit), padres e hijas con su producción ──
 // Hijas = vacas con este número de madre que nacieron al menos 20 meses después que ella (los números se reutilizan).
 const ivTxt = v => v==null ? "—" : `${Math.round(v)} %`;
+// enlace a la madre: si el número ya lo tiene otro animal (nació después de la hija), no se abre esa hoja de vida
+const damLink = (c, d) => !c.dam ? "—" : d?.damOk===false
+  ? `${esc(c.dam)} <span class="sub">(la vaca de antes con ese número; hoy el ${esc(c.dam)} es otro animal, nacido el ${fmt(d.damB)})</span>`
+  : `<button class="lnk" data-cow="${esc(c.dam)}">${esc(c.dam)}</button>`;
 const ivColor = v => v==null ? "" : v >= 115 ? "color:var(--s0);font-weight:700" : v < 95 ? "color:var(--s4);font-weight:700" : "";
 async function cowMeritCard(d){
   // solo Admin Principal y perfiles de gerentes (Juan 25/11/2026), igual que el sexo del feto
@@ -9542,7 +9551,7 @@ async function cowMeritCard(d){
     <table class="ivt" style="font-size:13px;margin-top:8px">
       ${x?.iv!=null ? `<tr><td>Propia</td><td><b style="${ivColor(x.iv)}">${ivTxt(x.iv)}</b> leche vida vs hato · ${x.nlac} lactancia${x.nlac===1 ? "" : "s"}${x.l305v ? ` · 305 d vida ${Math.round(x.l305v).toLocaleString("es-CO")} kg` : ""}${x.llactv ? ` · lactancia vida ${Math.round(x.llactv).toLocaleString("es-CO")} kg` : ""}</td></tr>` : ""}
       ${c.sire ? `<tr><td>Padre</td><td><b>${esc(c.sire)}</b>${bull.data?.name ? " " + esc(bull.data.name) : ""}${x?.sire_n ? ` · sus hijas promedian <b style="${ivColor(x.sire_avg)}">${ivTxt(x.sire_avg)}</b> (${x.sire_n})` : " · sin hijas con dato"}</td></tr>` : ""}
-      ${x?.dam_iv!=null || c.dam ? `<tr><td>Madre</td><td>${c.dam ? `<button class="lnk" data-cow="${esc(c.dam)}">${esc(c.dam)}</button>` : ""}${x?.dam_iv!=null ? ` · <b style="${ivColor(x.dam_iv)}">${ivTxt(x.dam_iv)}</b> vs hato (Interherd)` : ""}</td></tr>` : ""}
+      ${x?.dam_iv!=null || c.dam ? `<tr><td>Madre</td><td>${c.dam ? damLink(c, d) : ""}${x?.dam_iv!=null ? ` · <b style="${ivColor(x.dam_iv)}">${ivTxt(x.dam_iv)}</b> vs hato (Interherd)` : ""}</td></tr>` : ""}
     </table>
     ${hs.length ? `<div style="margin-top:10px"><b>Hijas (${hs.length})</b>${x?.daughters_prod ? ` <span class="sub">· ${x.daughters_prod} en producción con dato, promedian <b style="${ivColor(x.daughters_avg)}">${ivTxt(x.daughters_avg)}</b></span>` : ""}
       <table class="ivt" style="font-size:13px;margin-top:4px"><tr><th>Hija</th><th>Nació</th><th>Partos</th><th>Leche vida</th><th></th></tr>
