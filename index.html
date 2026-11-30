@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611292054"></script>
-<script src="clientes.js?v=202611292054"></script>
+<script src="config.js?v=202611301509"></script>
+<script src="clientes.js?v=202611301509"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -1131,7 +1131,9 @@ $("upBody").addEventListener("click", async e=>{
   if (t.closest("[data-upsave]")){
     const x = up.edit, err = m => { $("upErr").textContent = m; };
     const row = { name:$("upName").value.trim(), email:(x._new ? $("upEmail").value : x.email).trim().toLowerCase(), profile:$("upProf").value,
-      farms:[...$("upBody").querySelectorAll("[data-upfarm]:checked")].map(i=>+i.dataset.upfarm), notes:$("upNotes").value.trim() || null, updated_at:new Date().toISOString() };
+      // + las fincas que no salen en la lista (en Mykau Clientes, las del otro cliente): no se le quitan (Juan 30/11/2026)
+      farms:[...new Set([...$("upBody").querySelectorAll("[data-upfarm]:checked")].map(i=>+i.dataset.upfarm)
+        .concat((x.farms || []).filter(id=>!up.farms.some(f=>f.id===id))))], notes:$("upNotes").value.trim() || null, updated_at:new Date().toISOString() };
     if (!row.name) return err("Escribe el nombre."); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(row.email)) return err("Revisa el correo.");
     if (!row.farms.length && row.profile!=="Admin Principal") return err("Escoge al menos una finca.");
     if (row.profile==="Admin Principal" && !isMain()) return err("Solo el Admin Principal puede dar ese perfil.");
@@ -1962,6 +1964,7 @@ async function initHealth(){
 }
 // dashboard: en tratamiento · en retiro de leche · terminados (7 días)
 async function loadHealth(){
+  if (hsProtosOn) return renderProtos();
   if (hsForm) return renderHealthForm();
   const t0 = today();
   let list = [];
@@ -2002,7 +2005,8 @@ async function loadHealth(){
       ${canDo("salud_diagnostico") && !t.pending && t.id && t.diagnosis!=="Sin diagnóstico" ? `<button class="lnk" data-hsedit="${t.id}" style="margin-top:4px">✏️ corregir</button>` : ""}</div>`;
   const apl = hsApplyHtml(list, t0);
   $("hsBody").innerHTML = `${partSel}${apl}
-    ${canDo("salud_diagnostico") ? `<button class="btn" id="hsNew" style="margin-bottom:12px;font-size:18px;padding:14px">＋ Tratar vaca</button>` : ""}
+    ${canDo("salud_diagnostico") || canDo("salud_tratar") ? `<button class="btn" id="hsNew" style="margin-bottom:12px;font-size:18px;padding:14px">＋ Tratar vaca</button>` : ""}
+    ${canDo("salud_diagnostico") ? `<button class="btn ghost" id="hsProtos" style="margin-bottom:12px">⚙️ Tratamientos predeterminados (${new Set((hsCat?.protocols || []).map(p=>p.name)).size})</button>` : ""}
     ${(()=>{ const nd = list.filter(t=>t.diagnosis==="Sin diagnóstico" && t.start_date >= addDays(t0, -30));
       return nd.length ? `<div class="card" style="border:2px solid var(--s2)"><b>🩺 Reportados sin diagnóstico (${nd.length})</b>
         ${nd.map(t=>card(t, `${t.symptoms ? `<div style="margin-top:2px"><b>${esc(t.symptoms)}</b></div>` : ""}<div class="sub">${esc(t.symptoms && t.notes && t.notes.startsWith(t.symptoms) ? t.notes.slice(t.symptoms.length).replace(/^ · /, "") : t.notes || "")}${t.prescribed_by ? ` · reportó ${esc(t.prescribed_by)}` : ""}</div>
@@ -2016,6 +2020,88 @@ async function loadHealth(){
         `<div class="chips sm ckpan" style="padding:0"><div class="chips sm">${["Curada","Recayó","Descarte","Murió"].map(o=>`<button data-hsout="${o}" data-id="${t.id}">${o}</button>`).join("")}</div></div>`)).join("") || `<div class="empty">—</div>`}</div>
     ${canSee("inventario_ver") ? `<button class="btn ghost" id="hsInv" style="margin-top:4px">📦 Ver inventario de ${esc(farmLabel({ herd: hsFarm===7 ? "ISLA" : "RC" }))}</button><div id="hsInvBox"></div>` : ""}`;
 }
+// ── ⚙️ Tratamientos predeterminados (Juan 30/11/2026, como los protocolos de DairyComp): uno o varios por diagnóstico.
+// Al tratar una vaca y tocar el diagnóstico, el tratamiento se llena solo (si hay uno solo, queda escogido).
+let hsProtosOn = false, hsPx = null;
+const HS_PX_LINE = () => ({ supply_code:"", dose:"", unit:"", route:"IM", every_hours:24, days:1 });
+function hsPxRead(){
+  if (!hsPx) return;
+  hsPx.name = ($("pxName")?.value ?? hsPx.name).trim(); hsPx.diagnosis = $("pxDx")?.value ?? hsPx.diagnosis;
+  document.querySelectorAll("#hsBody [data-pxi]").forEach(el=>{ const it = hsPx.items[+el.dataset.pxi]; if (it) it[el.dataset.pk] = el.value; });
+}
+function renderProtos(){
+  const ps = hsCat?.protocols || [], names = [...new Set(ps.map(p=>p.name))];
+  const line = p => `${esc(hsSupply(p.supply_code)?.name || p.supply_code)} ${p.dose ?? ""} ${esc(p.unit || "")} ${esc(p.route || "")}${(+p.every_hours || 24)!==24 ? ` c/${+p.every_hours} h` : ""}${p.days > 1 ? ` × ${p.days} d` : ""}`;
+  if (!hsPx){
+    const byDx = {}; names.forEach(n=>{ const d = ps.find(p=>p.name===n).diagnosis || "Sin diagnóstico"; (byDx[d] ||= []).push(n); });
+    $("hsBody").innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:18px">⚙️ Tratamientos predeterminados</b><button class="lnk" id="hsPxBack">‹ volver</button></div>
+      <div class="sub">Al tratar una vaca y tocar el diagnóstico, el tratamiento se llena solo. Si el diagnóstico tiene uno solo, queda escogido; si tiene varios, se escoge con un toque.</div>
+      <button class="btn" id="hsPxNew" style="margin-top:10px">＋ Nuevo tratamiento predeterminado</button>
+      ${Object.entries(byDx).sort((a, b)=>a[0].localeCompare(b[0])).map(([d, ns])=>`<div style="margin-top:14px"><b>${esc(d)}</b>
+        ${ns.map(n=>`<div class="hscard" style="margin-top:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(n)}</b><button class="lnk" data-hspxed="${esc(n)}">editar</button></div>
+          <div class="sub">${ps.filter(p=>p.name===n).map(line).join(" · ")}</div></div>`).join("")}</div>`).join("")
+        || `<div class="empty" style="margin-top:10px">Todavía no hay tratamientos predeterminados</div>`}</div>`;
+    return;
+  }
+  const x = hsPx, opt = (v, t, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(t)}</option>`;
+  const meds = hsMeds().slice().sort((a, b)=>a.name.localeCompare(b.name));
+  $("hsBody").innerHTML = `<div class="card hsform"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:18px">${x.orig ? "Editar" : "Nuevo"} tratamiento predeterminado</b><button class="lnk" id="hsPxCancel">Cancelar</button></div>
+    <label>Diagnóstico</label><select id="pxDx">${opt("", "— escoge —", !x.diagnosis)}${(hsCat.diagnoses || []).map(d=>opt(d, d, d===x.diagnosis)).join("")}</select>
+    <label>Nombre (lo que se ve en el botón)</label><input id="pxName" value="${esc(x.name)}" placeholder="Ej: Metritis · Oxitetraciclina 3 días">
+    ${x.items.map((it, i)=>`<div class="hsitem">
+      <div class="row"><select data-pxi="${i}" data-pk="supply_code" style="flex:1">${opt("", "— medicamento —", !it.supply_code)}${meds.map(m=>opt(m.code, `${m.name}${m.unit ? " (" + m.unit + ")" : ""}`, m.code===it.supply_code)).join("")}</select>
+        <button class="del" data-pxrm="${i}" title="Quitar">✕</button></div>
+      <div class="grid4"><div><span>Dosis</span><input data-pxi="${i}" data-pk="dose" inputmode="decimal" value="${esc(it.dose ?? "")}"></div>
+        <div><span>Unidad</span><input data-pxi="${i}" data-pk="unit" value="${esc(it.unit || hsSupply(it.supply_code)?.unit || "")}"></div>
+        <div><span>Vía</span><select data-pxi="${i}" data-pk="route">${HS_ROUTES.map(r=>opt(r, r, r===it.route)).join("")}</select></div>
+        <div><span>Cada (h)</span><input data-pxi="${i}" data-pk="every_hours" inputmode="numeric" value="${esc(it.every_hours ?? 24)}"></div>
+        <div><span>Días</span><input data-pxi="${i}" data-pk="days" inputmode="numeric" value="${esc(it.days ?? 1)}"></div>
+        <div><span>Retiro leche</span><b>${hsSupply(it.supply_code)?.milk_withdrawal ?? "—"} d</b></div></div></div>`).join("")}
+    <button class="lnk" id="hsPxAdd" style="margin-top:6px">＋ agregar medicamento</button>
+    <div class="err" id="pxErr"></div>
+    <button class="btn" id="hsPxSave" style="margin-top:12px">Guardar</button>
+    ${x.orig ? `<button class="btn ghost" id="hsPxDel" style="margin-top:8px;color:var(--s4)">Borrar este tratamiento predeterminado</button>` : ""}</div>`;
+}
+async function hsPxSave(){
+  hsPxRead();
+  const x = hsPx, err = m => { $("pxErr").textContent = m; }, ps = hsCat?.protocols || [];
+  if (!x.diagnosis) return err("Escoge el diagnóstico.");
+  if (!x.name) return err("Escribe el nombre.");
+  if (x.name!==x.orig && ps.some(p=>p.name===x.name)) return err("Ya hay uno con ese nombre.");
+  const its = x.items.filter(i=>i.supply_code);
+  if (!its.length) return err("Agrega al menos un medicamento.");
+  if (its.some(i=>!(+String(i.dose).replace(",", ".") > 0))) return err("Revisa la dosis de cada medicamento.");
+  if (!navigator.onLine) return err("Necesitas señal.");
+  $("hsPxSave").disabled = true;
+  if (x.orig){ const d = await sb.from("protocols").delete().eq("name", x.orig); if (d.error){ $("hsPxSave").disabled = false; return err("No se pudo guardar: " + d.error.message); } }
+  const { error } = await sb.from("protocols").insert(its.map((i, k)=>({ name:x.name, diagnosis:x.diagnosis, supply_code:i.supply_code,
+    dose:+String(i.dose).replace(",", "."), unit:i.unit || hsSupply(i.supply_code)?.unit || null, route:i.route || "IM",
+    every_hours:+i.every_hours || 24, days:+i.days || 1, sort:k })));
+  if (error){ $("hsPxSave").disabled = false; return err(/row-level|policy|permission/i.test(error.message) ? "Solo el Admin Principal puede cambiarlos (corre SQL/salud_simple.sql)." : "No se pudo guardar: " + error.message); }
+  await hsCatalog(); hsPx = null; toast("Tratamiento predeterminado guardado ✓"); renderProtos();
+}
+$("hsBody").addEventListener("click", async e=>{
+  if (!hsProtosOn) return;
+  const t = e.target, ed = t.closest("[data-hspxed]"), rm = t.closest("[data-pxrm]");
+  hsPxRead();
+  if (t.id==="hsPxBack"){ hsProtosOn = false; hsPx = null; return loadHealth(); }
+  if (t.id==="hsPxCancel"){ hsPx = null; return renderProtos(); }
+  if (t.id==="hsPxNew"){ hsPx = { orig:"", name:"", diagnosis:"", items:[HS_PX_LINE()] }; return renderProtos(); }
+  if (ed){ const n = ed.dataset.hspxed, ps = (hsCat.protocols || []).filter(p=>p.name===n);
+    hsPx = { orig:n, name:n, diagnosis:ps[0]?.diagnosis || "", items:ps.map(p=>({ supply_code:p.supply_code, dose:p.dose, unit:p.unit, route:p.route || "IM", every_hours:p.every_hours ?? 24, days:p.days ?? 1 })) };
+    return renderProtos(); }
+  if (t.id==="hsPxAdd"){ hsPx.items.push(HS_PX_LINE()); return renderProtos(); }
+  if (rm){ hsPx.items.splice(+rm.dataset.pxrm, 1); if (!hsPx.items.length) hsPx.items.push(HS_PX_LINE()); return renderProtos(); }
+  if (t.id==="hsPxSave") return hsPxSave();
+  if (t.id==="hsPxDel"){ if (!confirm(`¿Borrar "${hsPx.orig}"? Los tratamientos ya guardados no cambian.`)) return;
+    const { error } = await sb.from("protocols").delete().eq("name", hsPx.orig);
+    if (error) return toast("No se pudo borrar: " + error.message);
+    await hsCatalog(); hsPx = null; toast("Borrado"); return renderProtos(); }
+});
+$("hsBody").addEventListener("change", e=>{
+  if (!hsProtosOn || !hsPx) return;
+  if (e.target.dataset?.pk==="supply_code"){ hsPxRead(); const it = hsPx.items[+e.target.dataset.pxi]; it.unit = hsSupply(it.supply_code)?.unit || it.unit; renderProtos(); }
+});
 // ── tratamientos programados: cada dosis la marca la finca como aplicada (ahí descuenta del inventario) ──
 // dosis del medicamento: cada X horas por N días → N × 24/X aplicaciones, cada una con la dosis formulada
 function hsDoses(t, it){
@@ -2025,7 +2111,7 @@ function hsDoses(t, it){
     const slot = per===1 ? "" : per===2 ? (i % 2 ? "tarde" : "mañana") : `${(i % per) + 1}ª`;
     return { k, n, due, slot, qty:+it.dose || 0, g }; });
 }
-const TX_CACHE = {};
+const TX_CACHE = {}; let TX_DUE = [];
 function hsApplyHtml(list, t0, o = {}){
   list.forEach(t=>{ if (t.id) TX_CACHE[t.id] = t; });
   const xs = list.filter(t=>t.to_apply && t.id && !t.pending).map(t=>{
@@ -2038,8 +2124,12 @@ function hsApplyHtml(list, t0, o = {}){
   if (b && nDue && !o.title){ b.textContent = nDue; b.classList.remove("hidden"); }
   if (!xs.length) return o.empty || "";
   const can = canDo("salud_aplicar"), sname = c => hsSupply(c)?.name || c, n1 = v => (+v).toLocaleString("es-CO", { maximumFractionDigits:1 });
+  // todas las dosis que ya tocaban (hasta hoy) de todas las vacas de la lista: un solo toque (Juan 30/11/2026)
+  TX_DUE = xs.flatMap(x=>x.its.flatMap(({ it, ds })=>ds.filter(d=>!d.g && d.due <= t0).map(d=>({ treatment_id:x.t.id, supply_code:it.supply_code, dose_no:d.k, qty:d.qty, due_date:d.due }))));
+  const nCows = new Set(TX_DUE.map(r=>r.treatment_id)).size;
   return `<div class="card" style="border:2px solid var(--accent)"><b>${o.title || "💉 Por aplicar"} (${xs.length})</b>
-    <div class="sub">${can ? "Cuando termines el tratamiento toca <b>Tratamiento realizado</b>: ahí se descuenta del inventario." : "Tratamientos formulados que la finca marca como realizados."}</div>
+    <div class="sub">${can ? "Cuando termines el tratamiento toca <b>Tratamiento realizado</b>: ahí se descuenta del inventario. Si nadie lo marca, 2 días después de la última dosis queda como aplicado (sin confirmar)." : "Tratamientos formulados que la finca marca como realizados."}</div>
+    ${can && nCows > 1 ? `<button class="btn" data-hsapdue="1" style="margin-top:8px;padding:12px">✓ Marcar todo lo de hoy como realizado (${nCows} vacas)</button>` : ""}
     ${xs.map(({ t, its, late })=>{ const end = its.map(x=>x.ds[x.ds.length - 1].due).sort().pop();
       return `<div class="hscard" style="${late && end < t0 ? "border-left:4px solid var(--s4)" : "border-left:4px solid var(--s2)"}">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
@@ -2091,6 +2181,9 @@ document.addEventListener("click", async e=>{
   const t = e.target, ap = t.closest("[data-hsap]"), apAll = t.closest("[data-hsapall]"), un = t.closest("[data-hsunap]");
   if (ap){ const [tid, code, k, qty, due] = ap.dataset.hsap.split("|"); ap.disabled = true;
     return hsApply([{ treatment_id:+tid, supply_code:code, dose_no:+k, qty:+qty, due_date:due }]); }
+  if (t.closest("[data-hsapdue]")){ const rows = TX_DUE.slice(), n = new Set(rows.map(r=>r.treatment_id)).size; if (!rows.length) return;
+    if (!confirm(`¿Ya se aplicó todo lo de hoy a las ${n} vacas?\n\nSe marcan ${rows.length} dosis y se descuentan del inventario.`)) return;
+    t.closest("[data-hsapdue]").disabled = true; return hsApply(rows); }
   if (apAll){ const tx = TX_CACHE[+apAll.dataset.hsapall]; if (!tx) return;
     const rows = tx.treatment_items.flatMap(it=>hsDoses(tx, it).filter(d=>!d.g).map(d=>({ treatment_id:tx.id, supply_code:it.supply_code, dose_no:d.k, qty:d.qty, due_date:d.due })));
     if (!rows.length || !confirm(`¿El tratamiento de la ${tx.cow_id} ya se realizó completo?\n\nSe descuenta del inventario.`)) return;
@@ -2203,6 +2296,11 @@ function newHealthForm(){
     diagnosis:"", protocol:"", prescribed_by: isAdmin ? "Juan (veterinario)" : "Mayordomo", notes:"", symptoms:"", items:[] };
   renderHealthForm();
 }
+function hsUseProto(name){
+  hsForm.protocol = name;
+  hsForm.items = name ? (hsCat.protocols||[]).filter(p=>p.name===name).map(p=>({ supply_code:p.supply_code, dose:p.dose, unit:p.unit, route:p.route || "IM", every_hours:p.every_hours ?? 24, days:p.days ?? 1 }))
+                      : [{ supply_code:"", dose:null, unit:"", route:"IM", every_hours:24, days:1 }];
+}
 function hsProtocols(dx){ const ps = (hsCat.protocols||[]).filter(p=>!dx || p.diagnosis===dx); return [...new Set(ps.map(p=>p.name))]; }
 function renderHealthForm(){
   const f = hsForm, meds = (hsCat.supplies||[]).filter(x=>!/material|reactivo|concentrado|sal mineral|semen|fertiliz|semilla|herbicida/i.test(x.category||"")),
@@ -2214,10 +2312,9 @@ function renderHealthForm(){
       ${f.orig_items ? `<br>Lo que se aplicó: ${esc(f.orig_items)}` : ""}</div>` : ""}
     <label>N° de ${f.animal==="ternera" ? "ternera" : "vaca"}</label><input id="hsCow" inputmode="text" autocapitalize="characters" value="${esc(f.cow_id)}" style="font-size:26px;font-weight:800">
     <label>Fecha</label><input type="date" id="hsDate" value="${f.start_date}" max="${today()}">
-    ${!canDo("salud_diagnostico") ? `<label>¿Qué tiene? (lo que se ve)</label><input id="hsSymp" value="${esc(f.symptoms||"")}" placeholder="Ej: no come, fiebre, cojera, tos">
-      <div class="sub">El diagnóstico lo pone el veterinario. Si ya le aplicaste algo, agrégalo abajo.</div>` : `
-    <label>Diagnóstico</label><div class="chips">${(hsCat.diagnoses||[]).map(d=>`<button class="${f.diagnosis===d?"on":""}" data-hsdx="${esc(d)}">${esc(d)}</button>`).join("") || `<span class="sub">Sin diagnósticos: súbelos con ACTUALIZAR_INSUMOS.bat</span>`}</div>`}
-    ${f.diagnosis ? `<label>Tratamiento predeterminado</label><div class="chips">${hsProtocols(f.diagnosis).map(n=>`<button class="${f.protocol===n?"on":""}" data-hspr="${esc(n)}">${esc(n)}</button>`).join("")}
+    <label>${canDo("salud_diagnostico") ? "Diagnóstico" : "¿Qué tiene?"}</label><div class="chips">${(hsCat.diagnoses||[]).map(d=>`<button class="${f.diagnosis===d?"on":""}" data-hsdx="${esc(d)}">${esc(d)}</button>`).join("") || `<span class="sub">Sin diagnósticos: súbelos con ACTUALIZAR_INSUMOS.bat</span>`}</div>
+    ${!canDo("salud_diagnostico") && (!f.diagnosis || /^otro/i.test(f.diagnosis)) ? `<label>${f.diagnosis ? "¿Qué es?" : "¿O qué se ve? (si no está en la lista)"}</label><input id="hsSymp" value="${esc(f.symptoms||"")}" placeholder="Ej: no come, fiebre, tos">` : ""}
+    ${f.diagnosis && (hsProtocols(f.diagnosis).length || canDo("salud_diagnostico")) ? `<label>Tratamiento predeterminado</label><div class="chips">${hsProtocols(f.diagnosis).map(n=>`<button class="${f.protocol===n?"on":""}" data-hspr="${esc(n)}">${esc(n)}</button>`).join("")}
       <button class="${f.protocol==="" && f.items.length ? "on" : ""}" data-hspr="">Otro (a mano)</button></div>` : ""}
     ${f.items.map((it, i)=>`<div class="hsitem">
       <div class="row"><input class="supq" placeholder="🔍 nombre" autocomplete="off" style="flex:0 0 34%;min-width:0;padding:8px"><select data-supsel="1" data-hsi="${i}" data-k="supply_code" style="flex:1">${opt("", "— Medicamento —", !it.supply_code)}${medCats.map(c=>`<optgroup label="${esc(c)}">${meds.filter(m=>(m.category||"Otro")===c).map(m=>opt(m.code, m.name, m.code===it.supply_code)).join("")}</optgroup>`).join("")}</select>
@@ -2258,6 +2355,7 @@ $("hsBody").addEventListener("change", async e=>{
 $("hsBody").addEventListener("click", async e=>{
   const t = e.target;
   if (t.id==="hsNew"){ newHealthForm(); window.scrollTo({top:0}); return; }
+  if (t.id==="hsProtos"){ hsProtosOn = true; hsPx = null; renderProtos(); window.scrollTo({top:0}); return; }
   if (t.id==="hsCancel"){ hsForm = null; loadHealth(); return; }
   if (t.id==="hsInv"){ location.hash = "inventario"; return; }
   // reporte de operario
@@ -2287,12 +2385,11 @@ $("hsBody").addEventListener("click", async e=>{
     if (error) return toast("No se pudo guardar: " + error.message); toast("Resultado guardado ✓"); loadHealth(); return; }
   if (!hsForm) return;
   hsReadInputs();
-  const dx = t.closest("[data-hsdx]"); if (dx){ hsForm.diagnosis = dx.dataset.hsdx; hsForm.protocol = ""; if (!hsForm.edit_id) hsForm.items = []; renderHealthForm(); return; }
-  const pr = t.closest("[data-hspr]");
-  if (pr){ hsForm.protocol = pr.dataset.hspr;
-    hsForm.items = pr.dataset.hspr ? (hsCat.protocols||[]).filter(p=>p.name===pr.dataset.hspr).map(p=>({ supply_code:p.supply_code, dose:p.dose, unit:p.unit, route:p.route || "IM", every_hours:p.every_hours ?? 24, days:p.days ?? 1 }))
-                                   : [{ supply_code:"", dose:null, unit:"", route:"IM", every_hours:24, days:1 }];
+  const dx = t.closest("[data-hsdx]"); if (dx){ hsForm.diagnosis = dx.dataset.hsdx; hsForm.protocol = ""; if (!hsForm.edit_id) hsForm.items = [];
+    const one = hsProtocols(hsForm.diagnosis); if (one.length===1 && !hsForm.edit_id) hsUseProto(one[0]);
     renderHealthForm(); return; }
+  const pr = t.closest("[data-hspr]");
+  if (pr){ hsUseProto(pr.dataset.hspr); renderHealthForm(); return; }
   if (t.id==="hsAddItem"){ hsForm.items.push({ supply_code:"", dose:null, unit:"", route:"IM", every_hours:24, days:1 }); renderHealthForm(); return; }
   const rm = t.closest("[data-hsrm]"); if (rm){ hsForm.items.splice(+rm.dataset.hsrm, 1); renderHealthForm(); return; }
   const by = t.closest("[data-hsby]"); if (by){ hsForm.prescribed_by = by.dataset.hsby; renderHealthForm(); return; }
@@ -2301,7 +2398,8 @@ $("hsBody").addEventListener("click", async e=>{
     if (!f.cow_id) return err("Escribe el número de la vaca.");
     const vet = canDo("salud_diagnostico"), items = f.items.filter(i=>i.supply_code);
     if (vet && !f.diagnosis) return err("Escoge el diagnóstico.");
-    if (!vet){ if (!f.symptoms) return err("Escribe qué tiene el animal."); f.diagnosis = "Sin diagnóstico";
+    if (!vet){ if ((!f.diagnosis || /^otro/i.test(f.diagnosis)) && !f.symptoms) return err("Toca qué tiene o escribe lo que se ve.");
+      if (!f.diagnosis) f.diagnosis = "Sin diagnóstico";
       f.notes = [f.symptoms, f.notes].filter(Boolean).join(" · "); f.prescribed_by = f.prescribed_by || "Mayordomo"; }
     if (vet && !items.length && !f.edit_id) return err("Agrega al menos un medicamento.");
     if (items.some(i=>!(i.dose > 0))) return err("Revisa la dosis de cada medicamento.");
@@ -6990,6 +7088,8 @@ const GN_COLS = [
   ["racion","Concentrado (kg/día)", r=>r.conc, false],
   ["upeso","Último peso (kg)", r=>r.w?.weight_kg, false], ["fpeso","Fecha último peso", r=>r.w?.event_date, false, "d"],
 ];
+// fincas escogidas: 0 = todas · número = una · "102,103" = varias (Juan 30/11/2026: INZA tiene 3 fincas)
+const gnSel = f => f===0 ? gnFarms().map(x=>x.id) : typeof f==="string" ? f.split(",").map(Number) : [f];
 const gnFarms = () => { const a = jget("mkFarmsAll", []); return a.length ? a : jget("mkFarms", []).length ? jget("mkFarms", []) : [{ id:1, herd:"RC" }, { id:7, herd:"ISLA" }]; };
 async function initGen(){
   if (gnState.farm==null){ const fs = await prodFarms(), last = jget("gnLast", {}).farm; gnState.farm = last ?? fs[0]?.id ?? 1; }
@@ -7002,7 +7102,7 @@ async function gnLoad(){
   const sel = gnState.farm;
   if (!navigator.onLine){ $("gnBody").innerHTML = `<div class="card"><div class="empty">El generador necesita señal.</div></div>`; gnData = null; return; }
   $("gnBody").innerHTML = `<div class="card"><div class="empty">Descargando vacas, eventos y leche…</div></div>`;
-  const farms = sel===0 ? gnFarms().map(f=>f.id) : [sel];
+  const farms = gnSel(sel);
   const [parts, ctx, mq] = await Promise.all([Promise.all(farms.map(gnLoadFarm)), sugCtx(true),
     psAll(()=>sb.from("cow_merit").select("id,merit,pct,class_sug,basis,sire_avg,sire_n,dam_iv,daughters,daughters_prod,daughters_avg,review").in("farm_id", farms))]);
   const merit = Object.fromEntries((mq?.data || []).map(x=>[x.id, x]));
@@ -7170,7 +7270,7 @@ function renderGen(){
   const colChecks = (list) => list.map(([k, t])=>`<label><input type="checkbox" data-gncolck="${esc(k)}" ${cols.some(c=>c[0]===k) ? "checked" : ""}>${esc(t)}</label>`).join("");
   $("gnBody").innerHTML = `<div class="card">
       ${gnPresetsHtml()}
-      ${chips(farms.map(f=>[String(f.id), esc(farmLabel(f))]), v=>s.farm===0 || +v===s.farm, "data-gnf")}
+      ${chips(farms.map(f=>[String(f.id), esc(farmLabel(f))]), v=>gnSel(s.farm).includes(+v), "data-gnf")}
       ${farms.length > 1 ? `<div class="sub" style="margin-top:4px">Toca las dos fincas para un listado de ambas.</div>` : ""}
       <div class="sub" style="margin-top:10px;font-weight:700">Grupos</div>
       ${chips([["", "Todos los grupos"], ...d.pens.map(p=>[p, esc(p)])], v=>v==="" ? !s.pens.length : s.pens.includes(v), "data-gnp")}
@@ -7237,7 +7337,7 @@ async function gnExport(){
   ws["!freeze"] = { xSplit:0, ySplit:1 };
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Lista");
   const farm = (gnFarms().find(f=>f.id===gnState.farm)?.herd || gnState.farm).toString().toLowerCase();
-  const name = `${gnPresetCur() ? gnPresetCur().name.replace(/[^\wáéíóúñÁÉÍÓÚÑ -]+/g, "").trim() + "_" : "lista_"}${gnState.farm===0 ? "ambas" : farm}_${today()}.xlsx`;
+  const name = `${gnPresetCur() ? gnPresetCur().name.replace(/[^\wáéíóúñÁÉÍÓÚÑ -]+/g, "").trim() + "_" : "lista_"}${gnState.farm===0 ? "todas" : typeof gnState.farm==="string" ? "varias" : farm}_${today()}.xlsx`;
   const file = new File([X.write(wb, { bookType:"xlsx", type:"array", cellDates:true })], name, { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:name }); return; }catch(e){ if (e.name==="AbortError") return; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
@@ -7254,11 +7354,11 @@ $("gnBody").addEventListener("change", e=>{
 $("gnBody").addEventListener("click", async e=>{
   const t = e.target, q = a => t.closest(`[${a}]`)?.getAttribute(a), s = gnState;
   if (q("data-cow")){ e.preventDefault(); return openCow(q("data-cow")); }
-  if (q("data-gnf")!=null){   // se puede escoger una finca o las dos (0 = ambas)
+  if (q("data-gnf")!=null){   // una, varias o todas las fincas (0 = todas)
     const all = gnFarms().map(f=>f.id), id = +q("data-gnf");
-    let sel = s.farm===0 ? all : [s.farm]; sel = sel.includes(id) ? sel.filter(x=>x!==id) : [...sel, id];
+    let sel = gnSel(s.farm); sel = sel.includes(id) ? sel.filter(x=>x!==id) : [...sel, id];
     if (!sel.length) return;
-    const nf = sel.length >= all.length && all.length > 1 ? 0 : sel[0]; if (nf===s.farm) return;
+    const nf = sel.length >= all.length && all.length > 1 ? 0 : sel.length===1 ? sel[0] : sel.sort((a, b)=>a - b).join(","); if (nf===s.farm) return;
     s.farm = nf; s.pens = []; jset("gnLast", { farm:s.farm }); await gnLoad(); return renderGen(); }
   if (q("data-gnt")!=null){ s.tipo = q("data-gnt"); return renderGen(); }
   if (q("data-gne")!=null){ const v = q("data-gne"); s.est = s.est.includes(v) ? s.est.filter(x=>x!==v) : [...s.est, v]; return renderGen(); }
