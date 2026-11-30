@@ -22,7 +22,9 @@
     // Reportes: solo Reproducción e IA y toros (resumen de fertilidad: SQL/clientes/06_reporte_fertilidad_clientes.sql)
     "reporte_ver",
     // 26/11/2026: Suplementación (ración de concentrado por finca en ☰ Configuración → Ración; tabla cow_concentrate en 07_modulos_clientes.sql)
-    "racion_ver", "racion_registrar"]);
+    "racion_ver", "racion_registrar",
+    // 30/11/2026: Toros y semen (inventario por termo; el servicio descuenta la pajilla: SQL/clientes/14_semen_clientes.sql)
+    "toros_ver", "toros_registrar"]);
   // módulos que solo ve Juan (Admin Principal) hasta que él los prenda a un perfil en ☰ Usuarios y permisos
   // (sin el "permiso parecido" de Mykau: el perfil tiene que tener ESE permiso). 26/11/2026: Suplementación
   const EXPLICIT = new Set(["racion_ver", "racion_registrar"]);
@@ -32,7 +34,8 @@
   // módulos que se prenden / apagan por cliente (☰ Configuración → 🧩 Módulos; clients.modules). Mis vacas siempre va.
   const MODS = [["chequeo", "🩺 Chequeo repro", /^chequeo/], ["pesaje", "🥛 Pesaje de leche", /^pesaje_/], ["diaria", "🥛 Leche diaria", /^diaria_/],
     ["racion", "🌾 Suplementación", /^racion_/], ["listas", "📋 Listas de trabajo", /^listas_ver$/], ["generador", "🧾 Generador de listas", /^generador_ver$/],
-    ["pesot", "⚖️ Pesaje terneras", /^pesot_/], ["reporte", "📊 Reportes", /^reporte_ver$/], ["registros", "🗂️ Registros", /^registros_ver$/]];
+    ["pesot", "⚖️ Pesaje terneras", /^pesot_/], ["reporte", "📊 Reportes", /^reporte_ver$/], ["registros", "🗂️ Registros", /^registros_ver$/],
+    ["toros", "🐂 Toros y semen", /^toros_/]];
   let modsOf = {};                                     // cliente → { módulo: false }
   const modOf = k => (MODS.find(m => m[2].test(k)) || [])[0];
   const modOff = k => { const m = modOf(k); return !!m && (modsOf[MKC.client] || {})[m] === false; };

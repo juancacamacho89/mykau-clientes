@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611301609"></script>
-<script src="clientes.js?v=202611301609"></script>
+<script src="config.js?v=202611301617"></script>
+<script src="clientes.js?v=202611301617"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -371,7 +371,7 @@ details.lac td{padding:6px 8px}
           <path d="M9 39q18 6 36 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-opacity=".5"/>
         </svg></span><b>Chequeo repro</b><i class="badge hidden" id="badgeCheq"></i></a>
         <!-- 📊 Reportes: ya no va en el Inicio, está en la barra de abajo (Juan 30/11/2026) -->
-        <a class="appicon hidden" href="#registros" data-perm="registros_ver"><span class="ic" style="--g1:#9aa9bd;--g2:#4b5a70">🗂️</span><b>Registros</b><i class="badge hidden" id="badgeReg"></i></a>
+        <!-- 📋 Registros: ya no va en el Inicio, está en la barra de abajo (Juan 30/11/2026) -->
         <a class="appicon hidden" href="#pastos" data-perm="pastos_ver pastos_registrar"><span class="ic" style="--g1:#a8e063;--g2:#3c8d2f"><svg viewBox="0 0 48 48" aria-hidden="true">
           <path d="M24 44C23 30 20 18 13 8c9 6 14 18 14 36z" fill="#fff"/>
           <path d="M20 44c-1-9-5-16-13-21 9 2 15 10 16 21z" fill="#fff" fill-opacity=".8"/>
@@ -814,6 +814,7 @@ async function sugCtx(force){
 }
 const tankOf = pen => String(pen || "").toUpperCase().replace(/\s/g, "");
 function bullSuggest(pen, nSv, heifer, cls, ctx){
+  if (window.MKC) return null;   // Mykau Clientes: sin recomendación de semen por ahora (Juan 30/11/2026)
   if (cls && cls!=="BUENA" && cls!=="GYR") return { bull:cls, why:"toro fijo asignado", straws:null };
   const rows = ctx?.stock || [], sx = ctx?.sexed || new Set(), R = ctx?.R || {}, tank = tankOf(pen);
   const warn = why => ({ bull:null, warn:true, why, tank });
@@ -1455,7 +1456,7 @@ $("homeSearch").addEventListener("submit", e=>{ e.preventDefault(); const v = $(
 // orden de los íconos: el que cada persona escoja (se guarda en el celular); los módulos nuevos van al final
 const homeApps = () => document.querySelector("#tabInicio .apps");
 // orden de entrada de Mykau Clientes (Juan 29/11/2026); los demás módulos siguen después, en su orden de siempre
-const HOME_MKC = ["#vacas", "#rapido", "#racion", "#chequeo", "#listas", "#registros", "#leche", "#diaria"];   // Reportes está en la barra de abajo
+const HOME_MKC = ["#vacas", "#rapido", "#racion", "#chequeo", "#listas", "#leche", "#diaria", "#toros"];   // Reportes está en la barra de abajo
 const HOME_DEFAULT = (base => window.MKC ? [...HOME_MKC.filter(h=>base.includes(h)), ...base.filter(h=>!HOME_MKC.includes(h))] : base)
   ([...document.querySelectorAll("#tabInicio .apps .appicon")].map(a=>a.getAttribute("href")));
 function applyHomeOrder(){
@@ -5552,7 +5553,7 @@ function renderToros(){
   const s = trState, d = trData, reg = canDo("toros_registrar");
   if (!d){ $("trBody").innerHTML = `<div class="card"><div class="empty">Abre Toros y semen una vez con señal.</div></div>`; return; }
   if (d.err){ $("trBody").innerHTML = `<div class="card"><div class="empty">${esc(d.err)}</div></div>`; return; }
-  const tabs = [["inv","Inventario"], ...(reg ? [["in","Ingreso"],["mv","Traslado"]] : []), ["bulls","Toros"], ["sv","🐂 Servicios"]];
+  const tabs = [["inv","Inventario"], ...(reg ? [["in","Ingreso"],["mv","Traslado"]] : []), ["bulls","Toros"], ...(window.MKC ? [] : [["sv","🐂 Servicios"]])];
   if (!tabs.some(t=>t[0]===s.tab)) s.tab = "inv";
   let h = `<div class="sheet" style="padding:0;background:none;max-height:none;margin-bottom:12px">${seg("trT", tabs, s.tab)}</div>`;
   if (s.tab==="inv") h += trInvHtml();
@@ -7299,6 +7300,9 @@ $("gnBody").addEventListener("click", async e=>{
   }
 });
 // columnas escogidas (se recuerdan en el celular)
+// Mykau Clientes: sin vida productiva ni toros sugeridos (Juan 30/11/2026)
+if (window.MKC){ const off = new Set(["merit","clase","mbase","mhijas","mpadre","mrev","mmadre","ivida","ivpct","llactv","l305v","toroa","torosug"]);
+  for (let i = GN_COLS.length - 1; i >= 0; i--) if (off.has(GN_COLS[i][0])) GN_COLS.splice(i, 1); }
 const gnCols = () => { const saved = jget("gnCols", null); return saved || GN_COLS.filter(x=>x[3]).map(x=>x[0]); };
 const gnColDef = k => { const d = GN_COLS.find(x=>x[0]===k); if (d) return d;
   if (k.startsWith("ih:")) { const f = k.slice(3); return [k, f + " (Interherd)", r=>r.snap[f] ?? null, false]; } return null; };
@@ -7366,12 +7370,13 @@ function renderGen(){
       ${chips([["todas","Vacas y novillas"],["vacas","Solo vacas"],["novillas","Solo novillas"]], v=>v===s.tipo, "data-gnt")}
       ${chips(GN_EST, v=>s.est.includes(v), "data-gne")}
       <div class="sub" style="margin-top:4px">Los estados se combinan: <b>Cargadas + Lactando</b> = preñadas en ordeño. Toca de nuevo para quitar.</div>
-      <div class="sub" style="margin-top:10px;font-weight:700">Índice de clasificación <span style="font-weight:400">(100 % = promedio · vaca + hijas + padres · Interherd 28/10)</span></div>
+      ${window.MKC ? "" : `      <div class="sub" style="margin-top:10px;font-weight:700">Índice de clasificación <span style="font-weight:400">(100 % = promedio · vaca + hijas + padres · Interherd 28/10)</span></div>
       ${chips([["", "Todas"], ["BUENA", "⭐ Buenas"], ["NORMAL", "Normales"], ["GYR", "Gyr"], ["REV", `🔎 Para revisar (${gnData.rows.filter(r=>r.m?.review).length})`]], v=>v===(s.cls || ""), "data-gncls")}
       <div class="sub" style="margin-top:4px">Clase sugerida por finca: ⭐ 10 % superior · Gyr 25 % inferior (vacas con producción propia o hijas). O escoge el %:</div>
       ${chips([["", "Todas"], ["inf", "⬇ Inferiores"], ["sup", "⬆ Superiores"]], v=>v===(s.rk?.mode || ""), "data-gnrk")}
       ${s.rk?.mode ? `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><input id="gnRkPct" type="number" inputmode="numeric" min="1" max="100" value="${esc(s.rk.pct)}" style="flex:0 0 80px;text-align:center">
         <span class="sub">% ${s.rk.mode==="inf" ? "más bajas" : "más altas"} de las filtradas (solo las que tienen el dato)</span></div>` : ""}
+`}
       <input id="gnQ" placeholder="🔍 Números de vaca (varios separados por espacio)" value="${esc(s.q)}" inputmode="numeric" autocomplete="off" style="margin-top:8px">
     </div>
     <div class="card">
@@ -9706,7 +9711,7 @@ const ivColor = v => v==null ? "" : v >= 115 ? "color:var(--s0);font-weight:700"
 async function cowMeritCard(d){
   // solo Admin Principal y perfiles de gerentes (Juan 25/11/2026), igual que el sexo del feto
   const box = $("cowMerit"); if (!box) return;
-  if (!seeSex() || !navigator.onLine){ box.innerHTML = ""; return; }
+  if (!seeSex() || !navigator.onLine || window.MKC){ box.innerHTML = ""; return; }   // Clientes: sin vida productiva por ahora
   const c = d.cow;
   const [m, dau, bull, pa, ctx] = await Promise.all([
     sb.from("cow_merit").select("*").eq("id", c.id).maybeSingle(),
