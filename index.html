@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611292000"></script>
-<script src="clientes.js?v=202611292000"></script>
+<script src="config.js?v=202611292008"></script>
+<script src="clientes.js?v=202611292008"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -6982,6 +6982,7 @@ const GN_COLS = [
   ["racion","Concentrado (kg/día)", r=>r.conc, false],
   ["upeso","Último peso (kg)", r=>r.w?.weight_kg, false], ["fpeso","Fecha último peso", r=>r.w?.event_date, false, "d"],
 ];
+const gnFarms = () => { const a = jget("mkFarmsAll", []); return a.length ? a : jget("mkFarms", []).length ? jget("mkFarms", []) : [{ id:1, herd:"RC" }, { id:7, herd:"ISLA" }]; };
 async function initGen(){
   if (gnState.farm==null){ const fs = await prodFarms(), last = jget("gnLast", {}).farm; gnState.farm = last ?? fs[0]?.id ?? 1; }
   if (!gnData || gnData.farm !== gnState.farm) await gnLoad();
@@ -6993,7 +6994,7 @@ async function gnLoad(){
   const sel = gnState.farm;
   if (!navigator.onLine){ $("gnBody").innerHTML = `<div class="card"><div class="empty">El generador necesita señal.</div></div>`; gnData = null; return; }
   $("gnBody").innerHTML = `<div class="card"><div class="empty">Descargando vacas, eventos y leche…</div></div>`;
-  const farms = sel===0 ? (jget("mkFarms", []).length ? jget("mkFarms", []) : [{ id:1 }, { id:7 }]).map(f=>f.id) : [sel];
+  const farms = sel===0 ? gnFarms().map(f=>f.id) : [sel];
   const [parts, ctx, mq] = await Promise.all([Promise.all(farms.map(gnLoadFarm)), sugCtx(true),
     psAll(()=>sb.from("cow_merit").select("id,merit,pct,class_sug,basis,sire_avg,sire_n,dam_iv,daughters,daughters_prod,daughters_avg,review").in("farm_id", farms))]);
   const merit = Object.fromEntries((mq?.data || []).map(x=>[x.id, x]));
@@ -7028,7 +7029,7 @@ async function gnLoadFarm(farm){
   const concIH = {};
   (k.data || []).forEach(x=>{ if (x.source==="app" || /^n8n/.test(x.source || "")) conc[x.cow_id] = +x.kg_day; else concIH[x.cow_id] = +x.kg_day; });
   Object.keys(concIH).forEach(id=>{ if (conc[id]==null) conc[id] = concIH[id]; });
-  const farmName = farmLabel((jget("mkFarms", []).find(f=>f.id===farm)) || { herd: farm===7 ? "ISLA" : "RC" });
+  const farmName = farmLabel((gnFarms().find(f=>f.id===farm)) || { herd: farm===7 ? "ISLA" : "RC" });
   const D = today();
   const rows = c.data.map(cw=>{
     const es = ev[cw.id] || [], C = cw.last_calving;
@@ -7150,7 +7151,7 @@ const gnFmt = (d, v) => v==null || v==="" ? "" : d[4]==="d" ? fmt(v) : String(v)
 function renderGen(){
   const s = gnState, d = gnData;
   if (!d){ return; }
-  const farms = jget("mkFarms", []).length ? jget("mkFarms", []) : [{ id:1, herd:"RC" }, { id:7, herd:"ISLA" }];
+  const farms = gnFarms();
   const chips = (opts, on, attr) => `<div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${opts.map(([v, t])=>`<button class="${on(v) ? "on" : ""}" ${attr}="${esc(v)}">${t}</button>`).join("")}</div></div>`;
   const cols = gnCols().map(gnColDef).filter(Boolean), rows = gnSorted(gnFilter(), cols);
   // con inferiores / superiores se muestra siempre la columna del índice (y el toro asignado si alguna lo tiene)
@@ -7227,7 +7228,7 @@ async function gnExport(){
   ws["!autofilter"] = { ref:X.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:data.length - 1, c:cols.length - 1 } }) };
   ws["!freeze"] = { xSplit:0, ySplit:1 };
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Lista");
-  const farm = (jget("mkFarms", []).find(f=>f.id===gnState.farm)?.herd || gnState.farm).toString().toLowerCase();
+  const farm = (gnFarms().find(f=>f.id===gnState.farm)?.herd || gnState.farm).toString().toLowerCase();
   const name = `${gnPresetCur() ? gnPresetCur().name.replace(/[^\wáéíóúñÁÉÍÓÚÑ -]+/g, "").trim() + "_" : "lista_"}${gnState.farm===0 ? "ambas" : farm}_${today()}.xlsx`;
   const file = new File([X.write(wb, { bookType:"xlsx", type:"array", cellDates:true })], name, { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:name }); return; }catch(e){ if (e.name==="AbortError") return; } }
@@ -7246,7 +7247,7 @@ $("gnBody").addEventListener("click", async e=>{
   const t = e.target, q = a => t.closest(`[${a}]`)?.getAttribute(a), s = gnState;
   if (q("data-cow")){ e.preventDefault(); return openCow(q("data-cow")); }
   if (q("data-gnf")!=null){   // se puede escoger una finca o las dos (0 = ambas)
-    const all = (jget("mkFarms", []).length ? jget("mkFarms", []) : [{ id:1 }, { id:7 }]).map(f=>f.id), id = +q("data-gnf");
+    const all = gnFarms().map(f=>f.id), id = +q("data-gnf");
     let sel = s.farm===0 ? all : [s.farm]; sel = sel.includes(id) ? sel.filter(x=>x!==id) : [...sel, id];
     if (!sel.length) return;
     const nf = sel.length >= all.length && all.length > 1 ? 0 : sel[0]; if (nf===s.farm) return;
@@ -11235,8 +11236,10 @@ async function prodFarms(){
       const name = Object.fromEntries((fa||[]).map(f=>[f.id, f.name]));
       const fs = [...new Set(data.map(r=>r.farm_id))].sort().map(id=>({ id, name:name[id] || "Finca "+id,
         herd: data.find(r=>r.farm_id===id && r.kind==="herd")?.value || "",
-        pens: data.filter(r=>r.farm_id===id && r.kind==="calving_group").map(r=>r.value) })).filter(f=>f.pens.length);
-      jset("mkFarms", fs); return fs;
+        pens: data.filter(r=>r.farm_id===id && r.kind==="calving_group").map(r=>r.value) }));
+      // todas las fincas (también las de levante, sin grupo de partos, como El Trébol): las usa el Generador de listas (Juan 29/11/2026)
+      jset("mkFarmsAll", fs.filter(f=>f.herd || f.pens.length));
+      const prod = fs.filter(f=>f.pens.length); jset("mkFarms", prod); return prod;
     }
   }
   return jget("mkFarms", []);
