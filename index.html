@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611290747"></script>
-<script src="clientes.js?v=202611290747"></script>
+<script src="config.js?v=202611292000"></script>
+<script src="clientes.js?v=202611292000"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -6548,7 +6548,7 @@ function lcRow(r, acts){
 function lcRender(){
   const d = lcData; if (!d) return;
   const farms = lcAllFarms(), both = lcState.farm===0;
-  const tabs = [["rev","🧠 Revisar"],["prog","📋 En programa"],["hist","📜 Historial"]];
+  const tabs = [["rev","🧠 Revisar"],["prog","📋 En programa"],["hist","📜 Historial"],["an","📈 Análisis"]];
   let h = `<div class="card sheet hsform" style="max-height:none">
       ${farms.length > 1 ? `<div class="chips ckpan" style="padding:0"><div class="chips" style="margin:0">${farms.map(f=>`<button class="${both || lcState.farm===f.id ? "on" : ""}" data-lcfarm="${f.id}">${esc(farmLabel(f))}</button>`).join("")}</div></div>
         <div class="sub" style="margin-top:4px">Toca las dos fincas para hacer una sola revisión.</div>` : ""}
@@ -6602,6 +6602,8 @@ function lcRender(){
       || `<div class="empty">No hay vacas en el programa</div>`}</div>`; }).join("")
       + `${d.apps.length ? `<div class="card"><b>Aplicaciones</b><table class="ivt" style="font-size:13px;margin-top:6px"><tr><th>Fecha</th><th style="text-align:right">Vacas</th><th></th></tr>
         ${d.apps.map(a=>`<tr><td>${fmt(a.app_date)}${d.farms.length > 1 ? ` <span class="sub">${esc(lcFarmName(a.farm))}</span>` : ""}</td><td style="text-align:right">${a.doses}</td><td>${can ? `<button class="del" data-lcappdel="${a.id}">✕</button>` : ""}</td></tr>`).join("")}</table></div>` : ""}`;
+  } else if (lcState.tab==="an"){
+    h += `<div id="lcAn"></div>`;
   } else {
     h += `<div class="card"><b>📜 Decisiones (últimos 120 días)</b><table class="ivt" style="font-size:13px;margin-top:6px"><tr><th>Fecha</th><th>Vaca</th><th>Decisión</th><th>Razón</th><th style="text-align:right">L</th></tr>
       ${d.decs.map(x=>`<tr><td>${fmt(x.decided_on)}</td><td><button class="lnk" data-cow="${esc(x.cow_id)}">${esc(x.cow_id)}</button>${d.farms.length > 1 ? `<div class="sub">${esc(lcFarmName(x.farm))}</div>` : ""}</td><td><b>${esc(x.decision.replace("_", " "))}</b></td><td class="sub" style="white-space:normal">${esc(x.reason || "")}</td><td style="text-align:right">${lcN1(x.milk)}</td></tr>`).join("")
@@ -6609,7 +6611,229 @@ function lcRender(){
   }
   $("lcBody").innerHTML = h + `<div style="height:90px"></div>`;
   lcBar();
+  if (lcState.tab==="an") lcAnRun();
 }
+// ── 📈 Análisis de la lactotropina (Juan 29/11/2026): curva de lactancia y caída semanal de leche con lacto vs sin lacto,
+// y cuánto vale en litros y en pesos. Los números salen de SQL/analisis_lactotropina.sql (lacto_analysis).
+const LCA_BANDS = [[1, "120–179"], [2, "180–239"], [3, "240–299"], [4, "300+"]];
+const LCA_COL = { L:"#3a6fd8", N:"var(--s3)", P:"var(--muted)" };
+let lcAn = { from:"2024-01-01", min:"20", cmp:"N", res:{}, prices:null, key:"", maxDel:300 };
+const lcPct = (v, d = 1) => v==null ? "—" : (v * 100).toLocaleString("es-CO", { minimumFractionDigits:d, maximumFractionDigits:d }) + " %";
+const lcPesos = v => v==null || !isFinite(v) ? "—" : (v < 0 ? "−$" : "$") + Math.round(Math.abs(v)).toLocaleString("es-CO");
+async function lcAnRun(){
+  const box = $("lcAn"); if (!box) return;
+  const farm = lcState.farm===0 ? null : lcState.farm, key = [farm, lcAn.from, lcAn.min].join("|"); lcAn.key = key;
+  if (!lcAn.prices){
+    const p = jget("lcPrices", null);
+    if (p) lcAn.prices = p;
+    else { const { data } = await sb.from("free_milk_month").select("milk_price,lacto_price").not("milk_price", "is", null).order("month", { ascending:false }).limit(1);
+      lcAn.prices = { dose:+data?.[0]?.lacto_price || 0, milk:+data?.[0]?.milk_price || 0 }; }
+  }
+  if (!lcAn.res[key]){
+    box.innerHTML = `<div class="card"><div class="empty">Calculando con todos los pesajes desde el ${fmt(lcAn.from)}…</div></div>`;
+    const { data, error } = await sb.rpc("lacto_analysis", { p_farm:farm, p_from:lcAn.from, p_min_l:+lcAn.min });
+    if (error){ if (lcAn.key===key && $("lcAn")) $("lcAn").innerHTML = `<div class="card"><div class="empty">${/does not exist|schema cache|Could not find/i.test(error.message) ? "Falta correr SQL/analisis_lactotropina.sql en Supabase." : esc(error.message)}</div></div>`; return; }
+    lcAn.res[key] = data;
+  }
+  if (lcAn.key===key && $("lcAn")) lcAnDraw(lcAn.res[key]);
+}
+// tasa semanal de un grupo en una banda de DEL (si la banda tiene menos de 30 pares, la del grupo completo)
+function lcAnRate(R, g, b){
+  const dec = R.decline || [], all = dec.find(x=>x.grp===g && x.band==null), x = b==null ? all : dec.find(x=>x.grp===g && x.band===b);
+  return x && x.n >= 30 ? +x.wk : all && all.n >= 30 ? +all.wk : null;
+}
+// vaca promedio que entra (DEL y leche al entrar) durante las semanas que dura en el programa: con lacto vs sin lacto
+function lcAnCalc(R){
+  const e = R.entry || {}, apps = +e.apps || 0, W = Math.max(1, Math.round(apps * 2)), del0 = +e.del_in || 120, m0 = +e.milk_in || 0;
+  if (!m0) return null;
+  const band = d => d < 180 ? 1 : d < 240 ? 2 : d < 300 ? 3 : 4, P = lcAn.prices || { dose:0, milk:0 };
+  let mL = m0, mN = m0, extra = 0; const pts = [{ w:0, L:m0, N:m0 }];
+  for (let w = 1; w <= W; w++){
+    const b = band(del0 + 7 * (w - 1)), rl = lcAnRate(R, "L", b), rn = lcAn.cmp==="P" ? lcAnRate(R, "P", null) : lcAnRate(R, "N", b);
+    if (rl==null || rn==null) return null;
+    const pL = mL, pN = mN; mL *= 1 + rl; mN *= 1 + rn;
+    extra += 7 * ((pL + mL) / 2 - (pN + mN) / 2); pts.push({ w, L:mL, N:mN });
+  }
+  const cost = apps * P.dose, inc = extra * P.milk;
+  return { W, del0, m0, pts, extra, apps, cost, inc, bal:inc - cost, be:P.milk ? P.dose / P.milk : null, perDay:extra / (W * 7),
+           lacs:+e.lacs || 0, doses:lcAn.min==="0" ? +R.doses || 0 : (+e.lacs || 0) * apps, ...P };
+}
+// gráfica de líneas (SVG): series [{ name, color, dash, pts:[[x, y]] }]
+function lcAnLines(series, o){
+  const W = 640, H = 260, L = 40, R = 12, T = 14, B = 34, all = series.flatMap(s=>s.pts);
+  if (!all.length) return `<div class="empty">Sin datos</div>`;
+  const x0 = o.xmin ?? Math.min(...all.map(p=>p[0])), x1 = o.xmax ?? Math.max(...all.map(p=>p[0]));
+  let y0 = Math.floor(Math.min(...all.map(p=>p[1])) / 2) * 2, y1 = Math.ceil(Math.max(...all.map(p=>p[1])) / 2) * 2; if (y1===y0) y1 = y0 + 2;
+  const X = x=>L + (x - x0) / ((x1 - x0) || 1) * (W - L - R), Y = y=>T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+  const ys = Array.from({ length:5 }, (_, i)=>y0 + (y1 - y0) * i / 4), xs = o.xticks || [];
+  let g = ys.map(y=>`<line x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}" style="stroke:var(--line)"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end" style="fill:var(--muted)">${Math.round(y * 10) / 10}</text>`).join("")
+    + xs.map(x=>`<text x="${X(x)}" y="${H - B + 16}" text-anchor="middle" style="fill:var(--muted)">${x}</text>`).join("")
+    + `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" style="fill:var(--muted)">${esc(o.xl || "")}</text>`;
+  if (o.vline!=null) g += `<line x1="${X(o.vline)}" x2="${X(o.vline)}" y1="${T}" y2="${H - B}" style="stroke:var(--muted);stroke-dasharray:4 4"/><text x="${X(o.vline) + 4}" y="${T + 10}" style="fill:var(--muted)">${esc(o.vlabel || "")}</text>`;
+  if (o.fill && series.length >= 2){   // área entre las dos primeras series (lo que se gana)
+    const a = series[0].pts, b = series[1].pts.slice().reverse();
+    g += `<polygon points="${[...a, ...b].map(p=>`${X(p[0])},${Y(p[1])}`).join(" ")}" style="fill:${series[0].color};opacity:.15"/>`;
+  }
+  g += series.map(s=>`<polyline points="${s.pts.map(p=>`${X(p[0])},${Y(p[1])}`).join(" ")}" style="fill:none;stroke:${s.color};stroke-width:2.5;${s.dash ? "stroke-dasharray:6 4" : ""}"/>`).join("");
+  const leg = series.map(s=>`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px"><span style="width:16px;height:3px;background:${s.color};display:inline-block"></span>${esc(s.name)}</span>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;font-size:11px">${g}</svg><div class="sub" style="margin-top:2px">${leg}</div>`;
+}
+// barras agrupadas (SVG): grupos [{ label, vals:[{ v, color, n }] }] · v = caída semanal (positivo = baja)
+function lcAnBars(groups, names){
+  const W = 640, H = 240, L = 40, R = 10, T = 18, B = 30, vs = groups.flatMap(g=>g.vals.map(x=>x.v)).filter(v=>v!=null);
+  if (!vs.length) return `<div class="empty">Sin datos</div>`;
+  const top = Math.max(1, Math.ceil(Math.max(...vs, 0) * 100 * 2) / 2), bot = Math.min(0, Math.floor(Math.min(...vs) * 100 * 2) / 2);
+  const Y = v=>T + (top - v * 100) / (top - bot) * (H - T - B), gw = (W - L - R) / groups.length, k = groups[0].vals.length, bw = Math.min(34, (gw - 16) / k);
+  let g = Array.from({ length:5 }, (_, i)=>bot + (top - bot) * i / 4).map(y=>`<line x1="${L}" x2="${W - R}" y1="${Y(y / 100)}" y2="${Y(y / 100)}" style="stroke:var(--line)"/><text x="${L - 6}" y="${Y(y / 100) + 4}" text-anchor="end" style="fill:var(--muted)">${Math.round(y * 10) / 10}%</text>`).join("");
+  groups.forEach((gr, i)=>{
+    const cx = L + gw * i + gw / 2, x0 = cx - bw * k / 2;
+    gr.vals.forEach((x, j)=>{ if (x.v==null) return; const y = Y(x.v), z = Y(0);
+      g += `<rect x="${x0 + j * bw + 2}" y="${Math.min(y, z)}" width="${bw - 4}" height="${Math.max(1, Math.abs(z - y))}" rx="3" style="fill:${x.color}"/>`
+        + `<text x="${x0 + j * bw + bw / 2}" y="${Math.min(y, z) - 4}" text-anchor="middle" style="fill:var(--ink);font-weight:700">${(x.v * 100).toFixed(1)}</text>`; });
+    g += `<text x="${cx}" y="${H - B + 16}" text-anchor="middle" style="fill:var(--muted)">${esc(gr.label)}</text>`;
+  });
+  const leg = names.map(([n, c])=>`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px"><span style="width:12px;height:12px;border-radius:3px;background:${c};display:inline-block"></span>${esc(n)}</span>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;font-size:11px">${g}</svg><div class="sub" style="margin-top:2px">${leg}</div>`;
+}
+// 🎯 con cuántos litros entra y con cuántos sale (Juan 29/11/2026)
+const LCA_LB = [[12,"menos de 14"],[14,"14–16"],[16,"16–18"],[18,"18–20"],[20,"20–22"],[22,"22–25"],[25,"25–28"],[28,"28 o más"]];
+// vaca que entra con E litros y sale cuando baja de S (o a los maxDel DEL, lo primero): litros de más, dosis, balance
+function lcAnSim(R, E, S){
+  const e = R.entry || {}, P = lcAn.prices || { dose:0, milk:0 }, band = d => d < 180 ? 1 : d < 240 ? 2 : d < 300 ? 3 : 4;
+  let del = +e.del_in || 120, mL = E, mN = E, extra = 0, w = 0;
+  while (del < lcAn.maxDel && mL >= S && w < 60){
+    const rl = lcAnRate(R, "L", band(del)), rn = lcAn.cmp==="P" ? lcAnRate(R, "P", null) : lcAnRate(R, "N", band(del));
+    if (rl==null || rn==null) return null;
+    const pL = mL, pN = mN; mL *= 1 + rl; mN *= 1 + rn; extra += 7 * ((pL + mL) / 2 - (pN + mN) / 2); w++; del += 7;
+  }
+  const doses = Math.ceil(w / 2);
+  return { w, doses, extra, end:mL, bal: extra * P.milk - doses * P.dose, byL: mL < S };
+}
+function lcAnThr(R){
+  const P = lcAn.prices || { dose:0, milk:0 }, be = P.milk ? P.dose / P.milk / 14 : null;   // L/día que debe sostener cada dosis
+  const rs = R.resp || [], gx = (g, b)=>rs.find(x=>x.g===g && x.b===b);
+  const rows = LCA_LB.map(([b, t])=>{ const E = gx("E", b), Pp = gx("P", b), L = gx("L", b), X = gx("X", b);
+    return { b, t, ent: E && Pp ? +E.dl - +Pp.dl : null, nE: E?.n || 0, out: L && X ? +L.dl - +X.dl : null, nX: X?.n || 0 }; });
+  const ok = (v, n)=>v==null || n < 15 ? `<span class="sub">pocos datos</span>` : v >= be ? `<b style="color:var(--s0)">✓ sí</b>` : `<b style="color:var(--s4)">✗ no</b>`;
+  const n2 = v => v==null ? "—" : (v >= 0 ? "" : "−") + lcN1(Math.round(Math.abs(v) * 10) / 10);
+  // gráfica: lo que se pierde al sacarla por nivel de leche vs lo que necesita la dosis
+  const xs = rows.filter(r=>r.out!=null && r.nX >= 15);
+  const W = 640, H = 220, Lm = 40, Rm = 10, T = 16, B = 30, top = Math.max(1, Math.ceil(Math.max(be || 0, ...xs.map(r=>r.out)) + 0.5));
+  const Y = v=>T + (top - Math.max(0, v)) / top * (H - T - B), gw = (W - Lm - Rm) / Math.max(1, xs.length);
+  let g = Array.from({ length:5 }, (_, i)=>top * i / 4).map(y=>`<line x1="${Lm}" x2="${W - Rm}" y1="${Y(y)}" y2="${Y(y)}" style="stroke:var(--line)"/><text x="${Lm - 6}" y="${Y(y) + 4}" text-anchor="end" style="fill:var(--muted)">${Math.round(y * 10) / 10}</text>`).join("");
+  xs.forEach((r, i)=>{ const x = Lm + gw * i + gw * 0.2, w = gw * 0.6, y = Y(r.out);
+    g += `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1, Y(0) - y)}" rx="3" style="fill:${r.out >= be ? "var(--s0)" : "var(--s4)"}"/>`
+      + `<text x="${x + w / 2}" y="${y - 4}" text-anchor="middle" style="fill:var(--ink);font-weight:700">${lcN1(Math.round(r.out * 10) / 10)}</text>`
+      + `<text x="${x + w / 2}" y="${H - B + 16}" text-anchor="middle" style="fill:var(--muted)">${esc(r.t)}</text>`; });
+  if (be) g += `<line x1="${Lm}" x2="${W - Rm}" y1="${Y(be)}" y2="${Y(be)}" style="stroke:var(--s3);stroke-width:2;stroke-dasharray:6 4"/><text x="${W - Rm}" y="${Y(be) - 5}" text-anchor="end" style="fill:var(--s3);font-weight:700">paga la dosis: ${lcN1(Math.round(be * 100) / 100)} L/día</text>`;
+  const chart = xs.length ? `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;font-size:11px">${g}</svg>` : `<div class="empty">Pocos datos de vacas que salieron</div>`;
+  // cuadro: entra con E y sale con S
+  const ENT = [18, 20, 22, 25, 28], OUT = [10, 12, 14, 16, 18];
+  const sims = ENT.map(E=>OUT.map(S=>S < E ? lcAnSim(R, E, S) : null));
+  const all = sims.flat().filter(Boolean), best = all.length ? Math.max(...all.map(x=>x.bal)) : null;
+  const cell = x => !x ? `<td class="sub" style="text-align:center">—</td>` : `<td style="text-align:right;${x.bal===best ? "outline:2px solid var(--accent);" : ""}color:var(${x.bal >= 0 ? "--s0" : "--s4"});font-weight:700">${lcPesos(Math.round(x.bal / 1000) * 1000)}<div class="sub" style="font-weight:400">${x.w} sem · ${lcN1(Math.round(x.extra))} L${x.byL ? "" : " · sale por DEL"}</div></td>`;
+  return `<div class="card"><b>🎯 ¿Con cuántos litros entra y con cuántos sale?</b>
+    <div class="sub">Cada dosis (${lcPesos(P.dose)}) se paga si la lacto le sostiene a la vaca al menos <b>${be!=null ? lcN1(Math.round(be * 100) / 100) : "—"} L/día</b> durante los 14 días (${be!=null ? lcN1(Math.round(be * 14 * 10) / 10) : "—"} L a ${lcPesos(P.milk)}).</div>
+    <div style="margin-top:10px"><b>Al sacarla del programa, ¿cuánta leche pierde?</b></div>
+    <div class="sub">Vacas que salieron del programa comparadas con las que siguieron, con los mismos litros: es lo que la lacto les estaba sosteniendo.
+      Verde = pierde más de lo que cuesta la dosis (conviene dejarla).</div>
+    ${chart}
+    <div style="overflow-x:auto;margin-top:8px"><table class="ivt" style="font-size:13px;white-space:nowrap">
+      <tr><th>Litros de la vaca</th><th style="text-align:right">Al sacarla pierde</th><th>¿Paga la dosis?</th><th style="text-align:right">Al entrar gana (1.ª sem.)</th></tr>
+      ${rows.map(r=>`<tr><td>${esc(r.t)}</td><td style="text-align:right">${n2(r.out)} L/día <span class="sub">${r.nX}</span></td><td>${ok(r.out, r.nX)}</td>
+        <td style="text-align:right">${r.nE >= 15 ? n2(r.ent) + " L/día" : `<span class="sub">pocos datos</span>`} <span class="sub">${r.nE}</span></td></tr>`).join("")}</table></div>
+    <div class="sub" style="margin-top:4px">L/día de diferencia en el pesaje siguiente (5 a 10 días). El número pequeño es cuántos pesajes hay; con menos de 15 no se concluye.
+      Al entrar la respuesta de la primera semana es pequeña: el efecto se va sumando semana a semana.</div>
+    <div style="margin-top:14px"><b>Balance por vaca según con cuántos litros entra y con cuántos sale</b></div>
+    <div class="sub">Vaca que entra a los ${R.entry?.del_in ?? "—"} DEL, baja como las vacas con lacto vs como las ${lcAn.cmp==="P" ? "de antes de entrar" : "sin lacto"}, y sale cuando baja de esos litros o a los ${lcAn.maxDel} DEL (lo primero).</div>
+    <div style="margin-top:6px" class="sheet"><label>Sale como máximo a los</label>${seg("lcAnMax", [["270","270 DEL"],["300","300 DEL"],["330","330 DEL"]], String(lcAn.maxDel))}</div>
+    <div style="overflow-x:auto;margin-top:8px"><table class="ivt" style="font-size:13px;white-space:nowrap">
+      <tr><th>Entra con ↓ / sale con →</th>${OUT.map(S=>`<th style="text-align:right">&lt; ${S} L</th>`).join("")}</tr>
+      ${ENT.map((E, i)=>`<tr><td><b>${E} L</b></td>${sims[i].map(cell).join("")}</tr>`).join("")}</table></div>
+    <div class="sub" style="margin-top:6px">Recuadro = el mejor balance. “sale por DEL” = no alcanzó a bajar de esos litros antes del límite de DEL.
+      Es un modelo con las caídas semanales medidas arriba: úsalo para comparar opciones, no como un valor exacto.</div></div>`;
+}
+function lcAnDraw(R){
+  const box = $("lcAn"); if (!box) return;
+  const cmpName = lcAn.cmp==="P" ? "Antes de entrar" : "Sin lacto", dec = R.decline || [], g = (gr, b)=>dec.find(x=>x.grp===gr && (b==null ? x.band==null : x.band===b));
+  const L = g("L"), N = lcAn.cmp==="P" ? g("P") : g("N"), c = lcAnCalc(R);
+  const diff = L && N ? (+L.wk) - (+N.wk) : null, lpw = diff!=null && L ? diff * +L.milk * 7 : null;   // litros por vaca por semana
+  // controles
+  let h = `<div class="card sheet hsform" style="max-height:none"><b>📈 Análisis de la lactotropina</b>
+    <div class="sub">Compara cuánto baja la leche cada semana en las vacas con lacto y en las que no la tienen, y cuánto vale esa diferencia.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+      <div><label>Pesajes desde</label><input type="date" id="lcAnFrom" value="${lcAn.from}"></div>
+      <div><label>Comparar contra</label>${seg("lcAnCmp", [["N","Vacas sin lacto"],["P","La misma vaca antes de entrar"]], lcAn.cmp)}</div></div>
+    <div style="margin-top:8px"><label>Solo vacas que daban entre 90 y 120 DEL al menos</label>${seg("lcAnMin", [["0","Todas"],["18","18 L"],["20","20 L"],["25","25 L"]], lcAn.min)}</div>
+    <div class="sub" style="margin-top:4px">Las vacas sin lacto suelen ser las de menos leche. Para compararlas con vacas parecidas, filtra por lo que daban antes de entrar (por ejemplo 20 L).</div></div>`;
+  // resumen
+  h += `<div class="card"><div class="rpk">
+      <div><b style="color:${LCA_COL.L}">${L ? lcPct(-L.wk) : "—"}</b><span>caída semanal con lacto</span></div>
+      <div><b style="color:${LCA_COL.N}">${N ? lcPct(-N.wk) : "—"}</b><span>caída semanal ${cmpName.toLowerCase()}</span></div>
+      <div><b>${diff!=null ? lcPct(diff) : "—"}</b><span>diferencia por semana</span></div>
+      <div><b>${lpw!=null ? lcN1(Math.round(lpw * 10) / 10) + " L" : "—"}</b><span>por vaca cada semana (con ${L ? lcN1(L.milk) : "—"} L/día)</span></div></div>
+    ${diff!=null ? `<div class="sub" style="margin-top:6px">Con lacto la leche baja ${lcPct(-L.wk)} por semana y ${cmpName.toLowerCase()} ${lcPct(-N.wk)}. Esa diferencia de ${lcPct(Math.abs(diff))}
+      en una vaca de ${lcN1(L.milk)} L son ${lcN1(Math.round(Math.abs(lpw) * 10) / 10)} L por semana ${diff >= 0 ? "a favor" : "en contra"} de la lacto, y se van sumando semana tras semana.</div>` : ""}</div>`;
+  // curva de lactancia
+  const cv = R.curve || [], cL = cv.filter(x=>x.lacto), cN = cv.filter(x=>!x.lacto), nL = Math.max(0, ...cL.map(x=>x.lacs)), nN = Math.max(0, ...cN.map(x=>x.lacs));
+  h += `<div class="card"><b>🥛 Curva de lactancia promedio</b>
+    <div class="sub">Litros por día según los días en leche. Lactancias que ya tienen 180 días o más: ${nL} con lacto, ${nN} sin lacto.</div>
+    ${lcAnLines([{ name:"Con lacto", color:LCA_COL.L, pts:cL.filter(x=>x.n >= 10).map(x=>[x.dim + 7, +x.v]) },
+                 { name:"Sin lacto", color:LCA_COL.N, pts:cN.filter(x=>x.n >= 10).map(x=>[x.dim + 7, +x.v]) }],
+      { xl:"Días en leche (DEL)", xmin:0, xticks:[0, 60, 120, 180, 240, 300, 360, 420], vline:LC.del, vlabel:`entra a ${LC.del} DEL` })}
+    <div class="sub" style="margin-top:6px">Ojo: las vacas que entran a lacto ya eran las de más leche desde el parto. Por eso las curvas no se comparan por la altura,
+      sino por qué tan rápido bajan después de los ${LC.del} DEL (gráfica de abajo).${lcAn.min==="0" ? " Con el filtro de litros las dos curvas quedan más parecidas antes de entrar." : ""}</div></div>`;
+  // caída semanal por DEL
+  const groups = LCA_BANDS.map(([b, t])=>({ label:t + " DEL", vals:[g("L", b), lcAn.cmp==="P" ? (b===1 ? g("P", null) : null) : g("N", b)].map((x, j)=>({ v:x && x.n >= 30 ? -x.wk : null, color:j ? LCA_COL[lcAn.cmp] : LCA_COL.L })) }))
+    .concat([{ label:"Total", vals:[L, N].map((x, j)=>({ v:x ? -x.wk : null, color:j ? LCA_COL[lcAn.cmp] : LCA_COL.L })) }]);
+  const row = (t, a, b)=>{ const d = a && b ? (+a.wk) - (+b.wk) : null;
+    return `<tr><td>${t}</td><td style="text-align:right">${a && a.n >= 30 ? lcPct(-a.wk) : "—"} <span class="sub">${a ? a.n : 0}</span></td>
+      <td style="text-align:right">${b && b.n >= 30 ? lcPct(-b.wk) : "—"} <span class="sub">${b ? b.n : 0}</span></td>
+      <td style="text-align:right;font-weight:700;color:var(${d==null ? "--ink" : d >= 0 ? "--s0" : "--s4"})">${d!=null && a.n >= 30 && b.n >= 30 ? lcPct(d) : "—"}</td>
+      <td style="text-align:right">${d!=null && a.n >= 30 && b.n >= 30 ? lcN1(Math.round(d * a.milk * 7 * 10) / 10) : "—"}</td></tr>`; };
+  h += `<div class="card"><b>📉 Caída semanal de leche</b>
+    <div class="sub">Cuánto baja la leche por semana entre dos pesajes seguidos, por días en leche. Barra más alta = baja más rápido.</div>
+    ${lcAnBars(groups, [["Con lacto", LCA_COL.L], [cmpName, LCA_COL[lcAn.cmp]]])}
+    <div style="overflow-x:auto;margin-top:8px"><table class="ivt" style="font-size:13px;white-space:nowrap">
+      <tr><th>DEL</th><th style="text-align:right">Con lacto</th><th style="text-align:right">${cmpName}</th><th style="text-align:right">Diferencia</th><th style="text-align:right">L/vaca/sem.</th></tr>
+      ${lcAn.cmp==="P" ? row("Total", L, N) : LCA_BANDS.map(([b, t])=>row(t, g("L", b), g("N", b))).join("") + row("<b>Total</b>", L, N)}</table></div>
+    <div class="sub" style="margin-top:6px">El número pequeño es cuántos pares de pesajes hay. Diferencia en verde = la lacto frena la caída.
+      ${lcAn.cmp==="P" ? "“Antes de entrar” = la misma vaca en los 60 días antes de su primera dosis." : ""}</div></div>`;
+  h += lcAnThr(R);
+  // costo vs beneficio
+  if (!c) h += `<div class="card"><div class="empty">No hay suficientes datos para calcular el costo-beneficio con este filtro.</div></div>`;
+  else {
+    const ok = c.bal >= 0;
+    h += `<div class="card"><b>💰 Costo vs beneficio por vaca</b>
+      <div class="sub">Una vaca promedio entra a los ${c.del0} DEL con ${lcN1(c.m0)} L y recibe ${lcN1(c.apps)} dosis (${c.W} semanas).
+        Se compara cómo le iría bajando como las vacas con lacto vs como las ${cmpName.toLowerCase()}.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+        <div><label>Precio por dosis ($)</label><input type="number" inputmode="numeric" id="lcAnDose" value="${c.dose || ""}"></div>
+        <div><label>Precio del litro ($)</label><input type="number" inputmode="numeric" id="lcAnMilk" value="${c.milk || ""}"></div></div>
+      ${lcAnLines([{ name:"Con lacto", color:LCA_COL.L, pts:c.pts.map(p=>[p.w, p.L]) }, { name:cmpName, color:LCA_COL[lcAn.cmp], dash:true, pts:c.pts.map(p=>[p.w, p.N]) }],
+        { xl:"Semanas en el programa", xmin:0, xticks:c.pts.filter(p=>p.w % 4===0).map(p=>p.w), fill:true })}
+      <div class="sub">El área azul son los litros de más con lacto.</div>
+      <table class="ivt" style="font-size:14px;margin-top:8px;width:100%">
+        <tr><td>Litros de más por vaca</td><td style="text-align:right"><b>${lcN1(Math.round(c.extra))} L</b> <span class="sub">(${lcN1(Math.round(c.perDay * 100) / 100)} L/día)</span></td></tr>
+        <tr><td>Ingreso por esos litros</td><td style="text-align:right">${lcPesos(c.inc)}</td></tr>
+        <tr><td>Costo de la lacto (${lcN1(c.apps)} dosis)</td><td style="text-align:right">${lcPesos(c.cost)}</td></tr>
+        <tr><td><b>Balance por vaca</b></td><td style="text-align:right;font-weight:800;color:var(${ok ? "--s0" : "--s4"})">${lcPesos(c.bal)}</td></tr>
+        <tr><td>Para pagar cada dosis se necesitan</td><td style="text-align:right">${c.be!=null ? `${lcN1(Math.round(c.be * 10) / 10)} L <span class="sub">(${lcN1(Math.round(c.be / 14 * 100) / 100)} L/día en 14 días)</span>` : "—"}</td></tr>
+        <tr><td>Retorno por cada $1 en lacto</td><td style="text-align:right">${c.cost ? "$" + (c.inc / c.cost).toLocaleString("es-CO", { maximumFractionDigits:2 }) : "—"}</td></tr>
+      </table>
+      <div class="dm" style="margin-top:10px"><b>En el período</b> <span class="sub">(desde ${fmt(lcAn.from)} · ${lcState.farm===0 ? "ambas fincas" : esc(lcFarmName(lcState.farm))})</span>
+        <table class="ivt" style="font-size:13px;margin-top:4px;width:100%">
+          <tr><td>Dosis aplicadas${lcAn.min==="0" ? "" : " (de esas vacas)"}</td><td style="text-align:right">${Math.round(c.doses).toLocaleString("es-CO")} · ${lcPesos(c.doses * c.dose)}</td></tr>
+          <tr><td>Lactancias que entraron</td><td style="text-align:right">${c.lacs.toLocaleString("es-CO")}</td></tr>
+          <tr><td>Litros de más (estimado)</td><td style="text-align:right">${lcN1(Math.round(c.extra * c.lacs))} L · ${lcPesos(c.inc * c.lacs)}</td></tr>
+          <tr><td><b>Balance del período</b></td><td style="text-align:right;font-weight:800;color:var(${c.inc * c.lacs - c.doses * c.dose >= 0 ? "--s0" : "--s4"})">${lcPesos(c.inc * c.lacs - c.doses * c.dose)}</td></tr>
+        </table></div>
+      <div class="sub" style="margin-top:8px">Es una estimación: no tiene en cuenta otros efectos (comida, clima, preñez) que también cambian la leche.
+        Cambia el filtro de litros y el “comparar contra” para ver qué tanto se mueve el resultado.</div></div>`;
+  }
+  box.innerHTML = h;
+}
+
 const LC_REASON = { dry:"Secado en 31 a 45 días", pAbort:"En el programa con aborto", pLacto:"En el programa por lactoinducción", fresh:"Recién parida (menos de 120 DEL)", noLac:"Ya no está en ordeño", gone:"Ya no está en la finca", low:`Menos de ${LC.minL} L`, vacia:"Vacía bajando leche",
   lacto:"Lactoinducida", abort:"Aborto o pérdida", enter:"Cumple DEL y leche" };
 async function lcDecide(list, decision, reload = true){
@@ -6687,6 +6911,12 @@ $("lcBody").addEventListener("change", async e=>{
   const t = e.target;
 
   if (t.name==="lcT"){ lcState.tab = t.value; return lcRender(); }
+  if (t.id==="lcAnFrom" && t.value){ lcAn.from = t.value; return lcAnRun(); }
+  if (t.name==="lcAnMin"){ lcAn.min = t.value; return lcAnRun(); }
+  if (t.name==="lcAnCmp"){ lcAn.cmp = t.value; return lcAnRun(); }
+  if (t.name==="lcAnMax"){ lcAn.maxDel = +t.value; return lcAnRun(); }
+  if (t.id==="lcAnDose" || t.id==="lcAnMilk"){
+    lcAn.prices = { ...(lcAn.prices || {}), [t.id==="lcAnDose" ? "dose" : "milk"]: +t.value || 0 }; jset("lcPrices", lcAn.prices); return lcAnRun(); }
 });
 $("lcBody").addEventListener("click", async e=>{
   const t = e.target, cw = t.closest("[data-cow]"), dd = t.closest("[data-lcdo]"), bulk = t.closest("[data-lcbulk]"), dl = t.closest("[data-lcappdel]"), lf = t.closest("[data-lcfarm]");
