@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202611301617"></script>
-<script src="clientes.js?v=202611301617"></script>
+<script src="config.js?v=202612012002"></script>
+<script src="clientes.js?v=202612012002"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -8181,7 +8181,7 @@ function renderQuality(){
       <div class="qlk">${QL.map(q=>{ const ok = qlOk(q, r[q.k]);
         return `<div><span class="qflag" style="background:${ok==null ? "var(--line)" : ok ? css("--s0") : css("--s4")}"></span><b>${n1(r[q.k])}</b><span>${q.t} (${q.u})<br>meta ${qlMeta(q)}</span></div>`; }).join("")}</div></div>`;
   }).join("");
-  $("qlBody").innerHTML = `${lastCards}
+  $("qlBody").innerHTML = `${qlFormHtml()}${lastCards}
     <div class="card"><b>Gráficas</b><div class="sub">Toca los parámetros que quieres ver (cada uno en su escala, alineados en el tiempo)</div>
       <div class="chips sm ckpan" style="padding:0"><div class="chips sm">${QL.map(q=>`<button class="${sel.includes(q.k)?"on":""}" data-ql="${q.k}">${q.t}</button>`).join("")}
         <button data-ql="__all">Todos</button></div></div>
@@ -8201,7 +8201,41 @@ function renderQuality(){
     multiLine($("qlc_"+q.k), series, { span });
   });
 }
+// ➕ ingresar un análisis de calidad de leche nuevo (Juan 01/12/2026): por finca, fecha de muestra y tanque
+let qlForm = null;
+const qlCanAdd = () => isMain() || canDo("reporte_editar");
+function qlFormHtml(){
+  if (!qlCanAdd()) return "";
+  if (!qlForm) return `<button class="btn" id="qlNew" style="margin-bottom:10px">➕ Ingresar análisis de calidad</button>`;
+  const f = qlForm, inp = (k, ph) => `<input id="qlf_${k}" type="text" inputmode="decimal" value="${esc(f[k] ?? "")}" placeholder="${ph || ""}" style="min-width:0">`;
+  return `<div class="card hsform" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center"><b>➕ Nuevo análisis de calidad</b><button class="lnk" id="qlCancel">Cancelar</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div><label>Finca</label><select id="qlf_farm">${QL_FARMS.map(([id, n])=>`<option value="${id}" ${+f.farm===id ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+      <div><label>Tanque</label><input id="qlf_tank" list="qlTanks" value="${esc(f.tank || "Tanque 1")}"><datalist id="qlTanks"><option>Tanque 1</option><option>Tanque 2</option></datalist></div>
+      <div><label>Fecha de la muestra</label><input id="qlf_date" type="date" max="${today()}" value="${f.date || today()}"></div>
+      <div><label>N° de informe (opcional)</label><input id="qlf_rep" value="${esc(f.rep || "")}"></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">${QL.map(q=>`<div><label>${q.t} <span class="sub">(${q.u})</span></label>${inp(q.k, "meta " + qlMeta(q))}</div>`).join("")}</div>
+    <div class="err" id="qlErr"></div>
+    <button class="btn" id="qlSave" style="margin-top:10px">Guardar análisis</button>
+    <div class="sub" style="margin-top:4px">Si ya hay un análisis de esa finca, fecha y tanque, se reemplaza. Lo que no se sepa se deja vacío.</div></div>`;
+}
+async function qlSave(){
+  const v = id => ($(id)?.value || "").trim(), num = x => { const t = x.replace(/\s/g, "").replace(",", "."); return t==="" ? null : isFinite(+t) ? +t : NaN; };
+  const err = m => { $("qlErr").textContent = m; };
+  const row = { farm_id:+v("qlf_farm"), sample_date:v("qlf_date"), tank:v("qlf_tank") || "Tanque 1", report_no:v("qlf_rep") || null, source:"app" };
+  for (const q of QL){ const n = num(v("qlf_" + q.k)); if (Number.isNaN(n)) return err(`Revisa ${q.t}.`); row[q.k] = n; }
+  if (!row.sample_date) return err("Escoge la fecha de la muestra.");
+  if (QL.every(q=>row[q.k]==null)) return err("Escribe al menos un resultado.");
+  if (!navigator.onLine) return err("Necesitas señal.");
+  $("qlSave").disabled = true;
+  const { error } = await sb.from("milk_quality").upsert(row, { onConflict:"farm_id,sample_date,tank" });
+  if (error){ $("qlSave").disabled = false; return err(/row-level|policy|permission/i.test(error.message) ? "Sin permiso (corre SQL/calidad_ingresar.sql)." : "No se pudo guardar: " + error.message); }
+  qlForm = null; toast("Análisis guardado ✓"); qlReady = qlReady; initQuality();
+}
 $("qlBody").addEventListener("click", e=>{
+  if (e.target.id==="qlNew"){ qlForm = { farm:qlFarmSel==="both" ? 1 : +qlFarmSel, tank:"Tanque 1", date:today() }; return renderQuality(); }
+  if (e.target.id==="qlCancel"){ qlForm = null; return renderQuality(); }
+  if (e.target.id==="qlSave") return qlSave();
   const b = e.target.closest("[data-ql]"); if (!b) return;
   let sel = jget("qlSel", ["fat","protein","ufc","scc"]);
   sel = b.dataset.ql==="__all" ? (sel.length===QL.length ? ["fat","protein","ufc","scc"] : QL.map(q=>q.k))
@@ -8259,6 +8293,9 @@ async function loadMastCow(id){
 // Se trabaja en el celular (borrador por finca, lote, fecha y tipo) y se sube al final. El tratamiento se escribe después.
 const MT_LOT = { JCAL:"JUNCAL", PARAI:"PARAISO", "R 1":"R1", "R 2":"R2", "R 3":"R3" };
 const MT_Q = ["ai","ad","pi","pd"];
+// códigos de observación (Juan 01/12/2026): salen como botones al anotar y explicados en el PDF
+const MT_OBS = { TA:"Tache amarillo", TB:"Tache blanco", LC:"Leche clara", LA:"Leche amarilla", RP:"Recién parida" };
+const mtObsTxt = o => String(o || "").replace(/\b(TA|TB|LC|LA|RP)\b/g, k=>`${k} (${MT_OBS[k]})`);
 let mt = null;
 // Tratamientos de mastitis: las opciones salen de lo que más se ha usado en las fincas (Base de Datos Mastitis, 2025-2026):
 // Neoclordelyn 4 jeringas, apartar vaca, Veterflucina 25 mL × 4 dosis, Rilexine NP + antiinflamatorio, Unitral, Pentriland…
@@ -8294,8 +8331,39 @@ function mtTxSuggest(id, r){
   if (/VETERFLU/.test(prev)) return [];
   return ["neo"];
 }
+// otras indicaciones que van con el tratamiento (Juan 01/12/2026): tomar cultivo y que la revise Juan (le llega aviso)
+const MT_X = [{ k:"cultivo", t:"🧫 Cultivo", txt:"TOMAR CULTIVO" }, { k:"revisar", t:"🔎 Revisar JC", txt:"REVISAR JC" }];
 // texto del tratamiento (igual que en el Excel de mastitis)
-const mtTxText = p => [...MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>x.txt(p.q.length ? p.q : ["ai"], mtTxN(p, x))), p.note].filter(Boolean).join(" + ");
+const mtTxText = p => [...MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>x.txt(p.q.length ? p.q : ["ai"], mtTxN(p, x))),
+  ...MT_X.filter(x=>p.sel.includes(x.k)).map(x=>x.txt), p.note].filter(Boolean).join(" + ");
+// existencias de los antibióticos de mastitis en la finca (Insumos): solo se ofrecen los que hay (Juan 01/12/2026)
+async function mtStock(){
+  if (!navigator.onLine || (mt.stock ||= {})[mt.farm]) return;
+  const { data } = await sb.from("supply_stock").select("code,stock").eq("farm_id", mt.farm).in("code", MT_TX.map(x=>x.code));
+  mt.stock[mt.farm] = Object.fromEntries((data || []).map(x=>[x.code, +x.stock || 0]));
+  if (location.hash==="#mastitis/chequeo" && (mt.mode==="tx" || mt.mode==="rev")) mtRender();
+}
+const mtHas = x => { const st = (mt.stock || {})[mt.farm]; return !st || (st[x.code] || 0) > 0; };
+// última leche de las vacas (para escoger el tratamiento)
+async function mtMilk(ids){
+  ids = ids.filter(id=>!((mt.milk ||= {}) && id in mt.milk)); if (!ids.length || !navigator.onLine) return;
+  for (let i = 0; i < ids.length; i += 150){
+    const { data } = await sb.from("cow_milk").select("cow_id,test_date,total_kg,adjusted_kg").in("cow_id", ids.slice(i, i + 150))
+      .gte("test_date", addDays(today(), -120)).not("total_kg", "is", null).order("test_date");
+    ids.slice(i, i + 150).forEach(id=>{ mt.milk[id] = null; });
+    (data || []).forEach(x=>{ mt.milk[x.cow_id] = { d:x.test_date, v:+(x.adjusted_kg ?? x.total_kg) }; });
+  }
+  if (location.hash==="#mastitis/chequeo") mtRender();
+}
+const mtMilkTxt = id => { const m = (mt.milk || {})[id]; return m ? `🥛 ${(Math.round(m.v * 10) / 10).toLocaleString("es-CO")} L <span class="sub">(${fmt(m.d)})</span>` : m===null ? `<span class="sub">🥛 sin pesaje reciente</span>` : ""; };
+// historial de mastitis de una vaca (se usa al anotar y al escoger el tratamiento)
+async function mtHistLoad(id){
+  if (!navigator.onLine || mt.hist[id]!=null) return;
+  const { data } = await sb.from("cow_mastitis").select("*").eq("cow_id", id).order("check_date");
+  mt.hist[id] = (data || []).filter(x=>x.check_date < mt.date); mtRender();
+}
+const mtHRow = x => `<tr><td>${fmt(x.check_date)}</td><td>${x.kind==="R" ? "Rev." : "Cheq."}</td><td>${udder(x)}</td>
+    <td class="sub">${esc([x.observation, x.treatment && "💊 " + x.treatment].filter(Boolean).join(" · "))}</td></tr>`;
 async function mtTxHist(){
   const d = mtDraft(), ids = Object.keys(d.rows).filter(id=>!(id in (mt.txh ||= {})));
   if (!ids.length || !navigator.onLine) return;
@@ -8314,17 +8382,26 @@ function mtTxHtml(d){
   const cards = rows.map(([id, r])=>{
     if (!r.txp && mt.txh?.[id]){ r.txp = { sel:mtTxSuggest(id, r), q:mtTxQ0(r), note:"", auto:true }; changed = true; }
     const p = r.txp, h = (mt.txh?.[id] || []).slice(-2).reverse();
+    if (p?.auto && mt.stock?.[mt.farm]){ const keep = p.sel.filter(k=>{ const x = MT_TX.find(y=>y.k===k); return !x || mtHas(x); });   // sugerido: solo lo que hay
+      if (keep.length!==p.sel.length){ p.sel = keep; changed = true; } }
     if (!p) return `<div class="hscard"><b>${esc(id)}</b> ${udder(r)} <span class="sub">revisando historial…</span></div>`;
+    const open = (mt.txOpen ||= {})[id], hh = mt.hist[id];
+    const histBox = !open ? "" : hh==null ? `<div class="sub" style="margin-top:4px">Buscando historial…</div>`
+      : `<div style="margin-top:6px;padding:6px;border:1px solid var(--line);border-radius:10px">${hh.length ? `<table style="font-size:12px">${hh.slice(-8).reverse().map(mtHRow).join("")}</table>` : `<div class="sub">Sin chequeos anteriores</div>`}
+        <a class="lnk" href="#mastitis/${encodeURIComponent(id)}">historial por lactancia →</a> · <a class="lnk" href="#vaca/${encodeURIComponent(id)}">hoja de vida →</a></div>`;
     if (p.done) return `<div class="hscard" style="border-left:4px solid var(--s0)"><b style="font-size:18px">${esc(id)}</b> ${udder(r)}
       <div style="margin-top:4px"><b>💊 ${esc(r.tx || "")}</b></div><div class="sub">✓ Programado ${fmt(p.at || mt.date)} · está en Salud${p.items ? " · descuenta del inventario cuando la finca lo marca realizado" : ""}</div></div>`;
     return `<div class="hscard" data-mttxc="${esc(id)}">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><div><b style="font-size:18px">${esc(id)}</b> ${udder(r)}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><div><button class="lnk" data-mttxh="${esc(id)}" style="font-size:18px;font-weight:800">${esc(id)} ${open ? "▴" : "▾"}</button> ${udder(r)}</div>
         ${p.auto ? `<span class="tag">sugerido</span>` : ""}</div>
+      <div style="margin-top:2px">${mtMilkTxt(id)}</div>${histBox}
       ${h.length ? `<div class="sub" style="margin-top:2px">Antes: ${h.map(x=>`${fmt(x.d)} ${esc(x.t.slice(0, 90))}`).join(" · ")}</div>` : `<div class="sub">Sin tratamientos en los últimos 120 días</div>`}
       <div class="sub" style="margin-top:6px">Cuartos</div>
       <div class="chips sm ckpan" style="padding:0"><div class="chips sm">${MT_Q.map(q=>`<button class="${p.q.includes(q) ? "on" : ""}" data-mttxq="${esc(id)}|${q}">${q.toUpperCase()}${+r[q] ? " · " + r[q] : ""}</button>`).join("")}</div></div>
-      <div class="sub" style="margin-top:6px">Antibiótico (puedes escoger varios)</div>
-      <div class="chips sm ckpan" style="padding:0"><div class="chips sm">${MT_TX.map(x=>`<button class="${p.sel.includes(x.k) ? "on" : ""}" data-mttxk="${esc(id)}|${x.k}">${esc(x.t)}</button>`).join("")}</div></div>
+      <div class="sub" style="margin-top:6px">Antibiótico (puedes escoger varios)${mt.stock?.[mt.farm] && !mt.txAll ? " · solo los que hay en Insumos" : ""}</div>
+      <div class="chips sm ckpan" style="padding:0"><div class="chips sm">${MT_TX.filter(x=>mt.txAll || mtHas(x) || p.sel.includes(x.k)).map(x=>`<button class="${p.sel.includes(x.k) ? "on" : ""}" data-mttxk="${esc(id)}|${x.k}">${esc(x.t)}${mtHas(x) ? "" : " ⚠️"}</button>`).join("")}</div></div>
+      ${MT_TX.some(x=>!mtHas(x)) ? `<button class="lnk" data-mttxall="1" style="font-size:12px">${mt.txAll ? "▴ ocultar los que no hay" : `▾ ver los que no hay en Insumos (${MT_TX.filter(x=>!mtHas(x)).length})`}</button>` : ""}
+      <div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${MT_X.map(x=>`<button class="${p.sel.includes(x.k) ? "on" : ""}" data-mttxk="${esc(id)}|${x.k}">${esc(x.t)}</button>`).join("")}</div></div>
       ${MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>`<div class="row" style="gap:8px;margin-top:6px;align-items:center"><b style="flex:1;min-width:0">${esc(x.t)}</b>
         <input data-mttxnn="${esc(id)}|${x.k}" type="number" inputmode="numeric" min="1" max="20" value="${mtTxN(p, x)}" style="flex:0 0 64px;padding:8px;text-align:center">
         <span class="sub" style="flex:0 0 auto">${x.im ? (x.dose ? "dosis por cuarto" : "jeringas por cuarto") : "dosis"}</span></div>`).join("")}
@@ -8367,6 +8444,20 @@ async function mtTxProgram(){
   mtSave(d); toast(`Tratamiento programado ✓ (${ok} vaca${ok===1 ? "" : "s"})`); mtRender();
   // en la revisión de vacas sueltas, al programar también queda guardado el examen de los cuartos (sin tener que tocar Guardar)
   if (mt.kind==="R" && Object.values(mtDraft().rows).some(r=>!r.up)) await mtUpload();
+}
+// chequeo que ya subió otra persona (ej. Felipe registra y Nataly formula): se trae de la base al celular (Juan 01/12/2026)
+async function mtLoadUp(){
+  const k = mtKey(); if (!navigator.onLine || (mt.upLoaded ||= {})[k]) return;
+  mt.upLoaded[k] = true;
+  let q = sb.from("cow_mastitis").select("cow_id,ai,ad,pi,pd,observation,treatment,review_jc").eq("farm_id", mt.farm).eq("check_date", mt.date).eq("kind", mt.kind);
+  if (mt.kind==="C") q = q.eq("lot", MT_LOT[mt.pen] || mt.pen);
+  const { data, error } = await q; if (error || !data?.length) return;
+  const d = mtDraft(); let n = 0;
+  data.forEach(x=>{ if (d.rows[x.cow_id]) return; n++;
+    d.rows[x.cow_id] = { ai:x.ai || "0", ad:x.ad || "0", pi:x.pi || "0", pd:x.pd || "0", obs:x.observation || "", tx:x.treatment || "", up:true, other:true,
+      ...(x.treatment ? { txp:{ sel:x.review_jc ? ["revisar"] : [], q:[], note:"", done:true, at:mt.date } } : {}) }; });
+  if (!n) return;
+  mtSave(d); if (mtKey()===k && location.hash==="#mastitis/chequeo") mtRender();
 }
 // el chequeo es por lote; la revisión de vacas sueltas es de toda la finca
 const mtKey = () => `mt:${mt.farm}|${mt.kind==="R" ? "*" : mt.pen}|${mt.date}|${mt.kind}`;
@@ -8430,8 +8521,9 @@ function mtRender(){
       <div class="sub" style="margin-top:6px">${navigator.onLine ? "🟢 Con señal" : "⚪ Sin señal: todo queda guardado en el celular"}. Puedes anotar sin internet y al final tocar Guardar.</div>
       <div class="err" id="mtErr"></div></div>
     ${rev ? "" : `<div class="card" id="mtChart"></div>`}`;
+  mtLoadUp();
   if (rev) mtRevRecent(); else { mtPrevLot(); mtLotLast(); mtChart(); }
-  if (mt.mode==="tx" || rev){ mtTxHist(); if (!hsCatGet().supplies.length && navigator.onLine && !mt.catTry){ mt.catTry = true; hsCatalog().then(()=>{ if (mt.mode==="tx" || mt.mode==="rev") mtRender(); }); } }
+  if (mt.mode==="tx" || rev){ mtTxHist(); mtStock(); mtMilk(Object.keys(d.rows)); if (!hsCatGet().supplies.length && navigator.onLine && !mt.catTry){ mt.catTry = true; hsCatalog().then(()=>{ if (mt.mode==="tx" || mt.mode==="rev") mtRender(); }); } }
 }
 // ── indicadores del chequeo: pezones evaluados (4 × vacas − perdidos), sanos (evaluados − afectados), % hato sano y % por grado ──
 function mtStats(d){
@@ -8489,9 +8581,28 @@ function mtChartSvg(xs, lot){
   const bars = pts.map((p, i)=>{ let acc = 0; return p.g.map((v, k)=>{ const y0 = Y2(acc), y1 = Y2(acc += v);
     return v ? `<rect x="${X(i) - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(0.5, y0 - y1)}" fill="var(--mq${k + 1})"><title>${fmt(p.d)} · grado ${k + 1}: ${v.toFixed(1)}%</title></rect>` : ""; }).join(""); }).join("");
   const svg2 = `<svg viewBox="0 0 ${W} ${H2}" style="width:100%;height:auto;display:block">${grid2}${bars}${xl(H2)}</svg>`;
-  return head + `<div class="sub" style="margin-top:4px">% hato sano (pezones sanos / evaluados) · ${n} chequeo${n===1 ? "" : "s"}</div>${svg1}
+  // tocar la gráfica: fecha y resultado de ese chequeo (Juan 01/12/2026)
+  const hits = pts.map((p, i)=>{ const x0 = n===1 ? L : (i===0 ? L : (X(i - 1) + X(i)) / 2), x1 = n===1 ? W - R : (i===n - 1 ? W - R : (X(i) + X(i + 1)) / 2);
+    return `<rect x="${x0}" y="0" width="${Math.max(1, x1 - x0)}" height="${H1}" fill="transparent" data-mtpt="${i}" style="cursor:pointer"/>`; }).join("");
+  const si = mt.ptSel!=null && mt.ptSel < n ? mt.ptSel : n - 1, sp = pts[si], sx = xs[si];
+  const pick = `<line x1="${X(si)}" x2="${X(si)}" y1="${T}" y2="${H1 - B}" stroke="var(--muted)" stroke-dasharray="3 3"/>`;
+  const detail = `<div class="hscard" style="margin-top:6px"><b>${fmt(sp.d)}</b> · <b style="color:var(--s0)">${sp.ok.toFixed(1)}% sano</b>
+    <div class="sub">${sx.cows} vacas · ${sx.lost} cuartos perdidos · ${sp.g.map((v, k)=>`grado ${k + 1}: ${v.toFixed(1)}%`).join(" · ")}</div>
+    <button class="lnk" data-mtday="${sx.check_date}">ver las vacas de ese chequeo →</button><div id="mtDayBox">${mtDayHtml(sx.check_date)}</div></div>`;
+  const table = `<details class="ckmore" style="margin-top:8px"><summary class="lnk">📋 Tabla de chequeos (${n})</summary><div style="overflow-x:auto">
+    <table style="font-size:12px;margin-top:4px;white-space:nowrap"><tr><th>Fecha</th><th style="text-align:right">Vacas</th><th style="text-align:right">% sano</th><th style="text-align:right">G1</th><th style="text-align:right">G2</th><th style="text-align:right">G3</th><th style="text-align:right">G4</th><th style="text-align:right">Perd.</th></tr>
+    ${pts.map((p, i)=>({ p, x:xs[i], i })).reverse().map(({ p, x, i })=>`<tr data-mtpt="${i}" style="cursor:pointer${i===si ? ";background:var(--line)" : ""}"><td>${fmt(p.d)}</td><td style="text-align:right">${x.cows}</td>
+      <td style="text-align:right"><b>${p.ok.toFixed(1)}%</b></td>${p.g.map(v=>`<td style="text-align:right">${v.toFixed(1)}%</td>`).join("")}<td style="text-align:right">${x.lost}</td></tr>`).join("")}</table></div></details>`;
+  return head + `<div class="sub" style="margin-top:4px">% hato sano (pezones sanos / evaluados) · ${n} chequeo${n===1 ? "" : "s"} · toca la gráfica para ver cada chequeo</div>${svg1.replace("</svg>", pick + hits + "</svg>")}${detail}
     <div class="sub" style="margin-top:8px">% de pezones por grado</div>${svg2}
-    <div class="legend">${[1, 2, 3, 4].map(k=>`<span><i style="background:var(--mq${k});border-radius:3px"></i>${k===4 ? "4 clínica" : "Grado " + k}</span>`).join("")}</div>`;
+    <div class="legend">${[1, 2, 3, 4].map(k=>`<span><i style="background:var(--mq${k});border-radius:3px"></i>${k===4 ? "4 clínica" : "Grado " + k}</span>`).join("")}</div>${table}`;
+}
+// vacas anotadas en un chequeo anterior del lote (al tocar "ver las vacas de ese chequeo")
+function mtDayHtml(d){
+  const xs = (mt.dayRows || {})[d]; if (!xs) return "";
+  return xs.length ? `<table class="ivt" style="font-size:12px;margin-top:6px">${xs.map(x=>`<tr><td><button class="lnk" data-mtopen="${esc(x.cow_id)}"><b>${esc(x.cow_id)}</b></button></td><td>${udder(x)}</td>
+      <td class="sub">${esc([mtObsTxt(x.observation), x.treatment && "💊 " + x.treatment].filter(Boolean).join(" · "))}</td></tr>`).join("")}</table>`
+    : `<div class="sub" style="margin-top:4px">Sin vacas enfermas anotadas ese día</div>`;
 }
 // revisión: las vacas de la finca que salieron con mastitis el último mes (para abrirlas rápido)
 async function mtRevRecent(){
@@ -8549,11 +8660,13 @@ async function mtPrevLot(){
 }
 async function mtOpen(id){
   id = String(id || "").trim().toUpperCase(); if (!id) return;
-  const c = mtCows().find(x=>x.id===id);
+  let c = mtCows().find(x=>x.id===id);
+  if (!c && navigator.onLine){   // la lista del celular puede estar vieja (vaca nueva, recién trasladada): se busca en la base
+    const { data:x } = await sb.from("cows").select("id,pen,status,farm_id,active").eq("id", id).maybeSingle();
+    if (x?.active && x.farm_id===mt.farm){ c = { id:x.id, pen:x.pen, status:x.status }; mtCows().push(c); jset(`mtCows:${mt.farm}`, mtCows()); } }
   if (!c && !confirm(`La vaca ${id} no está activa en esta finca. ¿Anotarla igual?`)) return;
-  if (c && mtDry(c) && !mtDraft().rows[id] && !confirm(`⚠️ La ${mtNov(c) ? "novilla" : "vaca"} ${id} ${mtNov(c) ? "no está en ordeño" : "está SECA"} (${[c.status, c.pen && "grupo " + c.pen].filter(Boolean).join(" · ")}).
-¿Registrarle mastitis igual? (toca Aceptar)`)) return;
-  mt.cur = id; mt.hist[id] ||= null; mtRender();
+  if (c && mtDry(c) && !mtDraft().rows[id]) toast(`⚠️ ${id}: ${mtNov(c) ? "es novilla (no está en ordeño)" : "está SECA"}${c.pen ? " · " + c.pen : ""}`);   // sale y avisa (Juan 01/12/2026)
+  mt.cur = id; mt.hist[id] ||= null; mtRender(); mtMilk([id]);
   if (navigator.onLine && mt.hist[id]==null){
     const { data } = await sb.from("cow_mastitis").select("*").eq("cow_id", id).order("check_date");
     mt.hist[id] = (data || []).filter(x=>x.check_date < mt.date);   // lo anterior a este chequeo
@@ -8577,10 +8690,12 @@ function mtCowHtml(id){
       <a class="lnk" href="#mastitis/${encodeURIComponent(id)}">historial por lactancia →</a></details>` : `<div class="sub" style="margin-top:8px">Sin chequeos anteriores</div>`;
   return `<div class="hscard" style="margin-top:8px"><div style="display:flex;justify-content:space-between;align-items:center">
       <div><b style="font-size:22px">${esc(id)}</b> <span class="sub">${esc(c?.pen || "")}</span> ${c ? statusPill(c.status) : ""}</div><button class="lnk" data-mtclose="1">cerrar</button></div>
+    <div style="margin-top:2px">${mtMilkTxt(id)}</div>
     ${mtDry(c) ? `<div class="lost">⚠️ ${mtNov(c) ? "Esta es una <b>novilla</b>" : "Esta vaca está <b>seca</b>"} (no está en ordeño${c.pen ? ", grupo " + esc(c.pen) : ""}). Se registra igual.</div>` : ""}
     ${h ? lostHtml(lostQuarters(h)) : ""}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-top:8px">${MT_Q.map(qBox).join("")}</div>
     <input id="mtObs" placeholder="Observación (opcional)" value="${esc(r.obs || "")}" style="margin-top:10px">
+    <div class="chips sm ckpan" style="padding:0;margin-top:4px"><div class="chips sm">${Object.entries(MT_OBS).map(([k, t])=>`<button data-mtobs="${k}" title="${esc(t)}">${k} <span class="sub">${esc(t)}</span></button>`).join("")}</div></div>
     <button class="btn" id="mtSaveCow" style="margin-top:8px">Anotar vaca ${esc(id)}</button>
     ${hist}</div>`;
 }
@@ -8743,14 +8858,15 @@ async function mtExport(kind){
     doc.text(`MASTITIS · ${tipo.toUpperCase()} ${fmt(mt.date)} · ${farm} · ${lot}`, 105, M + 4, { align:"center" });
     doc.setFontSize(9); doc.setTextColor(90); doc.setFont("helvetica", "normal");
     doc.text("0 negativo · 1-3 grado CMT · 4 clínica · P cuarto perdido · solo vacas enfermas (las demás sanas)", 105, M + 10, { align:"center" });
-    let y = M + 16; const head = ["Vaca","AI","AD","PI","PD","Observación / tratamiento"];
+    doc.text("TA tache amarillo · TB tache blanco · LC leche clara · LA leche amarilla · RP recién parida", 105, M + 14, { align:"center" });
+    let y = M + 19; const head = ["Vaca","AI","AD","PI","PD","Observación / tratamiento"];
     const line = (vals, bold) => { let x = M; doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setTextColor(0);
       vals.forEach((v, i)=>{ doc.rect(x, y, W[i], 7); const t = doc.splitTextToSize(String(v), W[i] - 2)[0] || "";
         const fill = i>=1 && i<=4 && { "1":[242, 201, 76], "2":[246, 165, 94], "3":[224, 102, 27], "4":[214, 45, 32], "P":[190, 194, 200] }[v];
         if (fill){ doc.setFillColor(...fill); doc.rect(x, y, W[i], 7, "FD"); }
         doc.text(t, i>=1 && i<=4 ? x + W[i]/2 : x + 1.5, y + 5, { align: i>=1 && i<=4 ? "center" : "left" }); x += W[i]; }); y += 7; };
     line(head, true);
-    rows.forEach(([id, r])=>{ if (y > 280){ doc.addPage(); y = M; line(head, true); } line([id, Q(r.ai), Q(r.ad), Q(r.pi), Q(r.pd), [r.obs, r.tx && "Trat: " + r.tx].filter(Boolean).join(" · ")]); });
+    rows.forEach(([id, r])=>{ if (y > 280){ doc.addPage(); y = M; line(head, true); } line([id, Q(r.ai), Q(r.ad), Q(r.pi), Q(r.pd), [mtObsTxt(r.obs), r.tx && "Trat: " + r.tx].filter(Boolean).join(" · ")]); });
     doc.setFont("helvetica", "bold"); doc.setFontSize(11);
     doc.text(`${rows.length} vacas enfermas · ${rows.filter(([, r])=>MT_Q.some(q=>r[q]==="4")).length} con clínica · ${rows.filter(([, r])=>MT_Q.some(q=>r[q]==="P")).length} con cuarto perdido`, M, Math.min(y + 8, 290));
     const lc = mtLotCows(), sanas = lc.filter(c=>!d.rows[c.id]).length;
@@ -8780,12 +8896,20 @@ $("mastBody").addEventListener("click", async e=>{
     const lost = lostQuarters(h).filter(x=>!x.recovered).map(x=>x.k), r = d.rows[mt.cur] ? { ...d.rows[mt.cur] } : null;
     mt.tmp ||= {}; const cur = mt.tmp[mt.cur] ||= { ...(r || Object.fromEntries(MT_Q.map(x=>[x, lost.includes(x) ? "P" : "0"]))) };
     cur[k] = cur[k]===v ? "0" : v; t.closest(".mtqg").querySelectorAll("button").forEach(b=>b.classList.toggle("on", b.dataset.mtq===`${k}|${cur[k]}`)); return; }
+  if (q("data-mtpt")!=null){ mt.ptSel = +q("data-mtpt"); return mtChart(); }
+  if (q("data-mtday")){ const dd = q("data-mtday"), lot = MT_LOT[mt.pen] || mt.pen;
+    if (!(mt.dayRows ||= {})[dd]){ const { data } = await sb.from("cow_mastitis").select("cow_id,ai,ad,pi,pd,observation,treatment").eq("farm_id", mt.farm).eq("lot", lot).eq("check_date", dd).eq("kind", "C");
+      mt.dayRows[dd] = (data || []).sort((a, b)=>byNum(a.cow_id, b.cow_id)); }
+    if ($("mtDayBox")) $("mtDayBox").innerHTML = mtDayHtml(dd); return; }
+  if (q("data-mttxh")){ const id = q("data-mttxh"); (mt.txOpen ||= {})[id] = !mt.txOpen[id]; mtRender(); if (mt.txOpen[id]) mtHistLoad(id); return; }
+  if (q("data-mttxall")){ mt.txAll = !mt.txAll; return mtRender(); }
+  if (q("data-mtobs")){ const o = $("mtObs"); if (o){ const k = q("data-mtobs"), cur = o.value.trim(); if (!new RegExp(`\\b${k}\\b`).test(cur)) o.value = (cur ? cur + " " : "") + k; } return; }
   if (t.id==="mtSaveCow"){
     const d = mtDraft(), h = mt.hist[mt.cur] || [], lost = lostQuarters(h).filter(x=>!x.recovered).map(x=>x.k);
     const base = d.rows[mt.cur] || Object.fromEntries(MT_Q.map(x=>[x, lost.includes(x) ? "P" : "0"]));
     const r = { ...base, ...((mt.tmp || {})[mt.cur] || {}), obs:$("mtObs").value.trim(), up:false };
     // en el chequeo, si todos los cuartos quedan sanos no se registra nada: queda sana
-    if (mt.kind==="C" && MT_Q.every(k=>r[k]==="0" || r[k]==="P") && !r.obs){ const was = mt.cur; delete d.rows[was]; (d.ok ||= {})[was] = true; mtSave(d);
+    if (mt.kind==="C" && MT_Q.every(k=>r[k]==="0" || (r[k]==="P" && lost.includes(k))) && !r.obs){   // un pezón perdido nuevo sí se registra (Juan 01/12/2026) const was = mt.cur; delete d.rows[was]; (d.ok ||= {})[was] = true; mtSave(d);
       delete (mt.tmp || {})[was]; toast(`${was}: sana, no se registra`); mt.cur = null; mtRender(); if (mt.mode!=="lista") $("mtId")?.focus(); return; }
     d.rows[mt.cur] = r; mtSave(d); delete (mt.tmp || {})[mt.cur];
     const was = mt.cur; if (d.ok) delete d.ok[was], mtSave(d);

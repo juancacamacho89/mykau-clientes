@@ -18,7 +18,7 @@
   const ALLOW = new Set(["chequeo", "chequeo_tratamientos", "chequeo_resultados",
     "pesaje_registrar", "pesaje_totales", "diaria_registrar", "diaria_totales", "diaria_resumen",
     // 24/11/2026: módulos que funcionan con las tablas que ya tiene la base de clientes
-    "registros_ver", "listas_ver", "pesot_registrar", "generador_ver",
+    "registros_ver", "registros_todos", "listas_ver", "pesot_registrar", "generador_ver",   // registros_todos: ver y corregir los de todos (01/12/2026)
     // Reportes: solo Reproducción e IA y toros (resumen de fertilidad: SQL/clientes/06_reporte_fertilidad_clientes.sql)
     "reporte_ver",
     // 26/11/2026: Suplementación (ración de concentrado por finca en ☰ Configuración → Ración; tabla cow_concentrate en 07_modulos_clientes.sql)
