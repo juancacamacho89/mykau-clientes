@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612021842"></script>
-<script src="clientes.js?v=202612021842"></script>
+<script src="config.js?v=202612021847"></script>
+<script src="clientes.js?v=202612021847"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -10968,10 +10968,66 @@ async function ivOrderSave0(){
 }
 // ── Conteo físico (ajusta al número contado) o salida manual ──
 let ivCnt = { mode:"conteo", code:"", unit:"pack", qty:"", date:null, note:"" };
+// conteo por tipo de insumo (Juan 02/12/2026): se escoge el tipo (ej. Concentrado) y salen todos con su casilla, la fecha arriba
+const ivCntCats = () => { const cs = [...new Set((ivData?.supplies || []).filter(x=>x.active!==false && x.category).map(x=>x.category))];
+  return [...IV_FEEDCATS.filter(c=>cs.includes(c)), ...cs.filter(c=>!IV_FEEDCATS.includes(c)).sort()]; };
+const ivCntUnit = sp => { const p = ivPres(sp)[0]; return p && p.size!==1 ? { name:p.name, size:p.size } : { name:sp.unit || "unidades", size:1 }; };
+function ivCountCatHtml(){
+  const c = ivCnt, fl = esc(farmLabel(ivFarms.find(f=>f.id===ivState.farm) || {}));
+  const ps = (ivData.supplies || []).filter(x=>x.active!==false && x.category===c.cat).sort((a, b)=>a.name.localeCompare(b.name));
+  const st = code => +((ivData.stock || []).find(r=>r.code===code)?.stock || 0);
+  const n = ps.filter(x=>String(c.b[x.code] ?? "").trim()!=="").length;
+  return `<div class="card"><div class="row" style="align-items:center;gap:8px"><b style="flex:1">🔢 Conteo de ${esc(c.cat.toLowerCase())} · ${fl}</b><input type="date" id="ivCDate" value="${c.date || today()}" max="${today()}" style="width:auto"></div>
+      <div class="sub" style="margin-top:6px">Escribe lo que hay en la bodega de cada uno. Los que dejes vacíos no se tocan; el sistema ajusta la diferencia.</div></div>
+    <div class="card" style="padding:6px 14px">${ps.map(x=>{ const u = ivCntUnit(x), v = String(c.b[x.code] ?? "").trim(), q = v==="" ? null : +v.replace(",", ".") * u.size;
+      return `<div class="row" style="gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
+        <div style="flex:1;min-width:0"><b style="font-size:16px">${esc(x.name)}</b><div class="sub" data-ivcbh="${esc(x.code)}">en el sistema ${ivQty(x, st(x.code))}${q!=null && q >= 0 ? ` · ajuste <b>${q - st(x.code) >= 0 ? "+" : ""}${ivN(q - st(x.code))} ${esc(x.unit || "")}</b>` : ""}</div></div>
+        <div style="flex:0 0 96px;text-align:center"><input data-ivcb="${esc(x.code)}" type="text" inputmode="decimal" placeholder="hay" value="${esc(c.b[x.code] ?? "")}" style="width:100%;min-width:0;text-align:center;font-size:18px;font-weight:700">
+          <div class="sub" style="font-size:11px">${esc(u.name)}</div></div></div>`; }).join("") || `<div class="empty">No hay productos de ese tipo.</div>`}</div>
+    <div class="err" id="ivErr"></div>
+    <button class="btn" id="ivCSaveAll" style="margin-bottom:12px;font-size:18px;padding:14px" ${n ? "" : "disabled"}>💾 Guardar conteo${n ? ` · ${n} producto${n===1 ? "" : "s"}` : ""}</button>`;
+}
+async function ivCountCatSave(){
+  if (ivBusy) return; const c = ivCnt, err = m => ($("ivErr").textContent = m);
+  const ps = (ivData.supplies || []).filter(x=>x.active!==false && x.category===c.cat && String(c.b[x.code] ?? "").trim()!=="");
+  if (!ps.length) return err("Escribe lo que hay de al menos un producto.");
+  const rows = [];
+  for (const x of ps){ const u = ivCntUnit(x), v = +String(c.b[x.code]).trim().replace(",", ".");
+    if (!(v >= 0)) return err(`Revisa la cantidad de ${x.name}.`);
+    const q = v * u.size, st = +((ivData.stock || []).find(r=>r.code===x.code)?.stock || 0);
+    rows.push({ x, q, d:q - st }); }
+  const date = $("ivCDate")?.value || c.date || today();
+  if (!confirm(`¿Guardar el conteo del ${fmt(date)}?\n\n${rows.map(r=>`${r.x.name}: hay ${ivN(r.q)} ${r.x.unit || ""} (ajuste ${r.d >= 0 ? "+" : ""}${ivN(r.d)})`).join("\n")}`)) return;
+  ivBusy = true; $("ivCSaveAll").disabled = true;
+  const { error } = await sb.from("supply_entries").insert(rows.map(r=>({ entry_date:date, farm_id:ivState.farm, supply_code:r.x.code, kind:"ajuste",
+    qty:Math.round(r.d*1000)/1000, notes:`Conteo: ${ivN(r.q)} ${r.x.unit || ""}`.trim(), source:"app" })));
+  ivBusy = false;
+  if (error){ $("ivCSaveAll").disabled = false; return err(/row-level|permission/i.test(error.message) ? "No tienes permiso para registrar en esta finca." : "No se pudo guardar: " + error.message); }
+  toast(`Conteo guardado ✓ (${rows.length} producto${rows.length===1 ? "" : "s"})`);
+  ivCnt = { ...ivCnt, b:{}, date:null }; await ivLoad(); renderInv(); ivBadge();
+}
+$("ivBody").addEventListener("input", e=>{ const t = e.target; if (t.dataset?.ivcb==null) return;
+  ivCnt.b[t.dataset.ivcb] = t.value;
+  const x = ivSup(t.dataset.ivcb), h = document.querySelector(`[data-ivcbh="${CSS.escape(t.dataset.ivcb)}"]`), u = x && ivCntUnit(x), v = t.value.trim();
+  if (x && h){ const st = +((ivData.stock || []).find(r=>r.code===x.code)?.stock || 0), q = v==="" ? null : +v.replace(",", ".") * u.size;
+    h.innerHTML = `en el sistema ${ivQty(x, st)}${q!=null && q >= 0 ? ` · ajuste <b>${q - st >= 0 ? "+" : ""}${ivN(q - st)} ${esc(x.unit || "")}</b>` : ""}`; }
+  const n = Object.entries(ivCnt.b).filter(([k, v])=>String(v).trim()!=="" && ivSup(k)?.category===ivCnt.cat).length, b = $("ivCSaveAll");
+  if (b){ b.disabled = !n; b.textContent = `💾 Guardar conteo${n ? ` · ${n} producto${n===1 ? "" : "s"}` : ""}`; }
+});
+$("ivBody").addEventListener("click", e=>{
+  const k = e.target.closest("[data-ivccat]");
+  if (k){ ivCnt.cat = k.dataset.ivccat; ivCnt.b = {}; renderInv(); return; }
+  if (e.target.closest("#ivCSaveAll")) ivCountCatSave();
+});
 function ivCountHtml(){
   const c = ivCnt, sp = ivSup(c.code), p = ivPres(sp)[0];
+  c.b ||= {};
+  const catChips = c.mode==="conteo" ? `<div class="sub" style="margin-top:8px;font-weight:700">¿Qué vas a contar?</div>
+    <div class="ckpan" style="padding:0"><div class="chips sm" style="margin-top:4px"><button class="${!c.cat ? "on" : ""}" data-ivccat="">Un producto</button>${ivCntCats().map(x=>`<button class="${c.cat===x ? "on" : ""}" data-ivccat="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>` : "";
+  if (c.mode==="conteo" && c.cat) return `<div class="card sheet hsform" style="max-height:none;margin-bottom:10px"><b>Conteo físico · ${esc(farmLabel(ivFarms.find(f=>f.id===ivState.farm) || {}))}</b>
+    ${seg("ivCM", [["conteo","🔢 Conteo"],["salida","📤 Salida"]], c.mode)}${catChips}</div>${ivCountCatHtml()}`;
   return `<div class="card sheet hsform" style="max-height:none"><b>${c.mode==="conteo" ? "Conteo físico" : "Salida manual"} · ${esc(farmLabel(ivFarms.find(f=>f.id===ivState.farm) || {}))}</b>
-    ${seg("ivCM", [["conteo","🔢 Conteo"],["salida","📤 Salida"]], c.mode)}
+    ${seg("ivCM", [["conteo","🔢 Conteo"],["salida","📤 Salida"]], c.mode)}${catChips}
     <div class="sub" style="margin-top:6px">${c.mode==="conteo" ? "Escribe lo que hay en la bodega: el sistema ajusta la diferencia." : "Lo que sale y no queda registrado en tratamientos, labores ni Leche diaria (ej. lotes de terneras, se dañó, préstamo)."}</div>
     ${ivOptions()}
     <label>Producto</label><input id="ivCName" list="ivSupList" value="${esc(sp?.name || "")}" autocomplete="off">
