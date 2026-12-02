@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612021818"></script>
-<script src="clientes.js?v=202612021818"></script>
+<script src="config.js?v=202612021842"></script>
+<script src="clientes.js?v=202612021842"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -8527,13 +8527,18 @@ const MT_TX = [
   { k:"pezonil", t:"Pezonil", code:"PEZONIL", im:true, n:4, txt:(q, n)=>`${n} JERINGAS DE PEZONIL POR ${mtQTxt(q)}` },
   // Ciprolac vaca seca (Juan 25/11/2026, novilla 1615): 1 jeringa por cuarto
   { k:"ciprosec", t:"Ciprolac vaca seca", code:"CIPROSEC", im:true, n:1, txt:(q, n)=>`${n} JERINGA${n===1 ? "" : "S"} DE CIPROLAC VACA SECA POR ${mtQTxt(q)}` },
-  { k:"veterflu", t:"Veterflucina 25 mL", code:"VETERFLU", im:true, dose:25, n:4, txt:(q, n)=>`25 CM DE VETERFLUCINA POR ${mtQTxt(q)} POR ${n} DOSIS` },
-  { k:"unitral", t:"Unitral 25 mL", code:"UNITRAL", dose:25, n:2, txt:(q, n)=>`25 CM DE UNITRAL POR ${n} DOSIS` },
-  { k:"amoxisol", t:"Amoxisol 25 mL", code:"AMOXISOL", dose:25, n:2, txt:(q, n)=>`25 CM DE AMOXISOL POR ${n} DOSIS` },
-  { k:"marbo", t:"Marbofloxacina 15 mL", code:"MARBOQ", dose:15, n:5, txt:(q, n)=>`15 ML MARBOFLOXACINA X ${n} DIAS INTRAMUSCULAR` },
+  { k:"veterflu", t:"Veterflucina", code:"VETERFLU", im:true, dose:25, ml:[25, 50], n:4, txt:(q, n, ml)=>`${ml} CM DE VETERFLUCINA POR ${mtQTxt(q)} POR ${n} DOSIS` },
+  { k:"unitral", t:"Unitral", code:"UNITRAL", dose:25, ml:[25], n:2, txt:(q, n, ml)=>`${ml} CM DE UNITRAL POR ${n} DOSIS` },
+  { k:"amoxisol", t:"Amoxisol", code:"AMOXISOL", dose:25, ml:[25], n:2, txt:(q, n, ml)=>`${ml} CM DE AMOXISOL POR ${n} DOSIS` },
+  { k:"marbo", t:"Marbofloxacina", code:"MARBOQ", dose:15, ml:[15], n:5, txt:(q, n, ml)=>`${ml} ML MARBOFLOXACINA X ${n} DIAS INTRAMUSCULAR` },
   { k:"pentril", t:"Pentriland inyectado", code:"PENTRIL", dose:1, n:1, txt:(q, n)=>n===1 ? "COLOCAR UN PENTRILAND INYECTADO" : `PENTRILAND INYECTADO POR ${n} DOSIS` }];
 // número de jeringas/dosis de ese producto para esa vaca (por defecto el del catálogo)
 const mtTxN = (p, x) => Math.max(1, Math.round(+(p.n || {})[x.k] || x.n));
+// mL por dosis de los que se miden en mL (por defecto el del catálogo; se puede cambiar por vaca)
+const mtTxMl = (p, x) => x.ml ? Math.max(1, +(p.ml || {})[x.k] || x.dose) : x.dose;
+// casilla de mL con botones rápidos (25 / 50)
+const mtMlHtml = (extra, attr, p, x) => !x.ml ? "" : `<div class="row" style="gap:6px;margin-top:4px;align-items:center;justify-content:flex-end">${x.ml.length > 1 ? `<div class="chips sm" style="margin:0">${x.ml.map(v=>`<button class="${mtTxMl(p, x)===v ? "on" : ""}" ${extra} ${attr}="${v}">${v} mL</button>`).join("")}</div>` : ""}
+  <input ${extra} ${attr}="" data-ml="1" type="number" inputmode="decimal" min="1" max="200" value="${mtTxMl(p, x)}" style="flex:0 0 64px;padding:8px;text-align:center"><span class="sub" style="flex:0 0 auto">mL por dosis</span></div>`;
 // intramamario: cada 12 h (2 al día) → n jeringas en ceil(n/2) días; inyectado: 1 al día por n días
 const mtTxSched = (x, n) => x.im ? { days:Math.ceil(n / 2), every:24 * Math.ceil(n / 2) / n, route:"Intramamaria" } : { days:n, every:24, route:"IM" };
 // marcada para que Juan la revise: le sale el aviso en el Inicio
@@ -8553,7 +8558,7 @@ function mtTxSuggest(id, r){
 // "Reforzar rutina de ordeño" (Juan 02/12/2026): para las vacas a las que no se les pone antibiótico
 const MT_X = [{ k:"rutina", t:"🧴 Reforzar rutina de ordeño", txt:"REFORZAR RUTINA DE ORDEÑO" }, { k:"cultivo", t:"🧫 Cultivo", txt:"TOMAR CULTIVO" }, { k:"revisar", t:"🔎 Revisar JC", txt:"REVISAR JC" }];
 // texto del tratamiento (igual que en el Excel de mastitis)
-const mtTxText = p => [...MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>x.txt(p.q.length ? p.q : ["ai"], mtTxN(p, x))),
+const mtTxText = p => [...MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>x.txt(p.q.length ? p.q : ["ai"], mtTxN(p, x), mtTxMl(p, x))),
   ...MT_X.filter(x=>p.sel.includes(x.k)).map(x=>x.txt), p.note].filter(Boolean).join(" + ");
 // existencias de los antibióticos de mastitis en la finca (Insumos): solo se ofrecen los que hay (Juan 01/12/2026)
 async function mtStock(){
@@ -8623,11 +8628,11 @@ function mtTxHtml(d){
       <div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${MT_X.map(x=>`<button class="${p.sel.includes(x.k) ? "on" : ""}" data-mttxk="${esc(id)}|${x.k}">${esc(x.t)}</button>`).join("")}</div></div>
       ${MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>`<div class="row" style="gap:8px;margin-top:6px;align-items:center"><b style="flex:1;min-width:0">${esc(x.t)}</b>
         <input data-mttxnn="${esc(id)}|${x.k}" type="number" inputmode="numeric" min="1" max="20" value="${mtTxN(p, x)}" style="flex:0 0 64px;padding:8px;text-align:center">
-        <span class="sub" style="flex:0 0 auto">${x.im ? (x.dose ? "dosis por cuarto" : "jeringas por cuarto") : "dosis"}</span></div>`).join("")}
+        <span class="sub" style="flex:0 0 auto">${x.im ? (x.dose ? "dosis por cuarto" : "jeringas por cuarto") : "dosis"}</span></div>${mtMlHtml(`data-mttxid="${esc(id)}|${x.k}"`, "data-mttxml", p, x)}`).join("")}
       <input data-mttxn="${esc(id)}" placeholder="Otra indicación (ej. apartar vaca, Revisar JC)" value="${esc(p.note || "")}" style="margin-top:6px">
       <div class="sub" style="margin-top:6px;color:var(--ink)">→ ${esc(mtTxText(p)) || "<i>sin tratamiento</i>"}</div></div>`; });
   if (changed) mtSave(d);
-  const ready = rows.filter(([, r])=>r.txp && !r.txp.done && r.txp.sel.length).length;
+  const ready = rows.filter(([, r])=>r.txp && !r.txp.done && (r.txp.sel.length || r.txp.note)).length;
   return `<div class="sub" style="margin-bottom:6px">Para cada vaca enferma: escoge los cuartos, el antibiótico y cuántas jeringas o dosis. Viene <b>sugerido</b> según lo que se le ha puesto antes y lo más usado en las fincas. Al programar queda en <b>Salud</b> y en Mastitis como <b>en tratamiento</b>: cuando la finca marca el tratamiento realizado se descuenta del inventario.</div>
     ${cards.join("")}
     ${ready ? `<button class="btn" id="mtTxGo" style="margin-top:10px">💊 Programar tratamientos (${ready} vaca${ready===1 ? "" : "s"})</button>` : ""}`;
@@ -8636,7 +8641,9 @@ function mtTxHtml(d){
 async function mtTxProgram(){
   const err = m => ($("mtErr").textContent = m), d = mtDraft();
   if (!navigator.onLine) return err("Necesitas señal para programar los tratamientos.");
-  const todo = Object.entries(d.rows).filter(([, r])=>r.txp && !r.txp.done && r.txp.sel.length);
+  // lo que se acaba de escribir en "Otra indicación" (sin salir de la casilla) también cuenta
+  document.querySelectorAll("[data-mttxn]").forEach(el=>{ const p = d.rows[el.dataset.mttxn]?.txp; if (p && !p.done) p.note = el.value.trim().toUpperCase(); });
+  const todo = Object.entries(d.rows).filter(([, r])=>r.txp && !r.txp.done && (r.txp.sel.length || r.txp.note));
   if (!todo.length) return;
   if (!confirm(`Programar el tratamiento a ${todo.length} vaca${todo.length===1 ? "" : "s"}?\n\n${todo.map(([id, r])=>`${id}: ${mtTxText(r.txp)}`).join("\n")}`)) return;
   $("mtTxGo").disabled = true;
@@ -8646,7 +8653,7 @@ async function mtTxProgram(){
     const p = r.txp, nq = Math.max(1, p.q.length), txt = mtTxText(p);
     const items = MT_TX.filter(x=>p.sel.includes(x.k) && sup(x.code)).map(x=>{
       const n = mtTxN(p, x), sc = mtTxSched(x, n);
-      return { supply_code:x.code, dose:x.im ? (x.dose || 1) * nq : x.dose, unit:sup(x.code).unit, route:sc.route, every_hours:sc.every, days:sc.days }; });
+      return { supply_code:x.code, dose:x.im ? (mtTxMl(p, x) || 1) * nq : mtTxMl(p, x), unit:sup(x.code).unit, route:sc.route, every_hours:sc.every, days:sc.days }; });
     if (items.length){
       p.cid ||= crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random();
       let { data:t, error } = await sb.from("treatments_cow").upsert({ client_id:p.cid, farm_id:mt.farm, cow_id:id, start_date:mt.date, diagnosis:"Mastitis clínica",
@@ -8936,7 +8943,7 @@ let mtFlushing = false;
 async function flushMastitis(loud){
   if (mtFlushing || !navigator.onLine) return;
   mtFlushing = true;
-  const ob = jget("mtOutbox", []), left = []; let sent = 0, lastErr = "";
+  const ob = jget("mtOutbox", []), left = [], badCows = []; let sent = 0, lastErr = "";
   for (const key of ob){
     const d = jget(key, null); if (!d?.meta){ continue; }
     const m = d.meta, todo = Object.entries(d.rows || {}).filter(([, r])=>!r.up);
@@ -8944,7 +8951,15 @@ async function flushMastitis(loud){
       const rows = todo.map(([id, r])=>({ cow_id:id, check_date:m.date, kind:m.kind, lot:(d.lots || {})[id] ?? (m.kind==="C" ? MT_LOT[m.pen] || m.pen : null), farm_id:m.farm, ai:r.ai, ad:r.ad, pi:r.pi, pd:r.pd,
         observation:r.obs || null, ...(r.tx ? { treatment:r.tx } : {}), ...(mtJC(r) ? { review_jc:true } : {}), source:"app", natural_key:`app:${id}|${m.date}|${m.kind}` }));
       const { error } = await sb.from("cow_mastitis").upsert(rows, { onConflict:"natural_key" });
-      if (error){ left.push(key); lastErr = error.message; console.warn("mastitis", key, error.message); continue; }
+      if (error){   // una sola vaca mala (ej. número que no existe en la finca) no debe trancar las demás (Juan 02/12/2026)
+        let bad = [];
+        for (let j = 0; j < rows.length; j++){
+          const e1 = (await sb.from("cow_mastitis").upsert([rows[j]], { onConflict:"natural_key" })).error;
+          if (e1){ bad.push(todo[j][0]); lastErr = e1.message; console.warn("mastitis", todo[j][0], e1.message); } else { todo[j][1].up = true; sent++; }
+        }
+        if (bad.length){ left.push(key); badCows.push(...bad); }
+        jset(key, d); continue;
+      }
       todo.forEach(([, r])=>{ r.up = true; }); sent += todo.length;
     }
     if (m.kind==="C" && d.stats){
@@ -8955,8 +8970,10 @@ async function flushMastitis(loud){
     jset(key, d);
   }
   jset("mtOutbox", left); mtFlushing = false;
-  if (sent) toast(`Mastitis guardada ✓ (${sent} vaca${sent===1 ? "" : "s"})`);
-  else if (loud && lastErr) toast(/row-level|permission|policy/i.test(lastErr) ? "No tienes permiso para registrar mastitis" : "No se pudo subir: queda guardado en el celular");
+  const rls = /row-level|permission|policy/i.test(lastErr);
+  if (badCows.length && (loud || sent)) toast(`${sent ? `Mastitis guardada ✓ (${sent}). ` : ""}No se pudo${badCows.length===1 ? "" : "ieron"} subir: ${[...new Set(badCows)].join(", ")}${rls ? " — ese número no está entre las vacas de la finca (revisa el número o bórrala del chequeo)" : ": queda en el celular"}`);
+  else if (sent) toast(`Mastitis guardada ✓ (${sent} vaca${sent===1 ? "" : "s"})`);
+  else if (loud && lastErr) toast(rls ? "No tienes permiso para registrar mastitis" : "No se pudo subir: queda guardado en el celular");
   if (mt && location.hash==="#mastitis/chequeo"){ mt.hist = {}; mt.chart = null; mtRender(); }
 }
 window.addEventListener("online", ()=>flushMastitis());
@@ -8967,7 +8984,7 @@ const mxOwn = who => isMain() || (!!me && who===me);
 function mtTxItems(p){
   const sup = c => hsCatGet().supplies.find(m=>m.code===c), nq = Math.max(1, p.q.length);
   return MT_TX.filter(x=>p.sel.includes(x.k) && sup(x.code)).map(x=>{ const n = mtTxN(p, x), sc = mtTxSched(x, n);
-    return { supply_code:x.code, dose:x.im ? (x.dose || 1) * nq : x.dose, unit:sup(x.code).unit, route:sc.route, every_hours:sc.every, days:sc.days }; });
+    return { supply_code:x.code, dose:x.im ? (mtTxMl(p, x) || 1) * nq : mtTxMl(p, x), unit:sup(x.code).unit, route:sc.route, every_hours:sc.every, days:sc.days }; });
 }
 function mxSheetBg(html){ const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.innerHTML = html; document.body.appendChild(bg);
   bg.addEventListener("click", e=>{ if (e.target===bg || e.target.closest("[data-close]")) bg.remove(); }); return bg; }
@@ -9001,7 +9018,8 @@ async function mxEdit(tid){
     p.n[x.k] = x.im ? Math.round((+i.days || 1) * 24 / (+i.every_hours || 12)) : +i.days || x.n;
     if (x.im && !p.q.length){ const nq = Math.max(1, Math.round((+i.dose || 1) / (x.dose || 1))); p.q = MT_Q.slice(0, nq); } });
   if (!p.q.length) p.q = ["ad"];
-  const known = MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>x.txt(p.q, mtTxN(p, x)));
+  (t.treatment_items || []).forEach(i=>{ const x = MT_TX.find(m=>m.code===i.supply_code); if (x?.ml && +i.dose) (p.ml ||= {})[x.k] = Math.round(x.im ? +i.dose / p.q.length : +i.dose); });
+  const known = MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>x.txt(p.q, mtTxN(p, x), mtTxMl(p, x)));
   p.note = notes.split(" + ").filter(seg=>seg && !known.includes(seg)).join(" + ");
   const realized = !!t.treatment_doses?.length;
   const bg = mxSheetBg(`<div class="sheet" style="max-width:560px"><h3>Corregir tratamiento · vaca ${esc(t.cow_id)} · ${fmt(t.start_date)}</h3><div id="mxBody"></div></div>`);
@@ -9013,7 +9031,7 @@ async function mxEdit(tid){
       <div class="chips sm ckpan" style="padding:0"><div class="chips sm">${MT_TX.map(x=>`<button class="${p.sel.includes(x.k) ? "on" : ""}" data-mxk="${x.k}">${esc(x.t)}</button>`).join("")}</div></div>
       ${MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>`<div class="row" style="gap:8px;margin-top:6px;align-items:center"><b style="flex:1;min-width:0">${esc(x.t)}</b>
         <input data-mxn="${x.k}" type="number" inputmode="numeric" min="1" max="20" value="${mtTxN(p, x)}" style="flex:0 0 64px;padding:8px;text-align:center">
-        <span class="sub">${x.im ? (x.dose ? "dosis por cuarto" : "jeringas por cuarto") : "dosis"}</span></div>`).join("")}
+        <span class="sub">${x.im ? (x.dose ? "dosis por cuarto" : "jeringas por cuarto") : "dosis"}</span></div>${mtMlHtml(`data-mxk2="${x.k}"`, "data-mxml", p, x)}`).join("")}
       <input data-mxnote placeholder="Otra indicación (ej. apartar vaca)" value="${esc(p.note)}" style="margin-top:8px">
       <div class="sub" style="margin-top:6px;color:var(--ink)">→ ${esc(mtTxText(p)) || "<i>sin tratamiento</i>"}</div>
       <div class="err" id="mxErr"></div>
@@ -9021,15 +9039,17 @@ async function mxEdit(tid){
   draw();
   bg.addEventListener("change", e=>{ const t0 = e.target;
     if (t0.dataset.mxn){ p.n[t0.dataset.mxn] = Math.max(1, Math.min(20, Math.round(+t0.value) || 1)); draw(); }
-    if (t0.hasAttribute("data-mxnote")){ p.note = t0.value.trim().toUpperCase(); draw(); } });
+    if (t0.hasAttribute("data-mxnote")){ p.note = t0.value.trim().toUpperCase(); draw(); }
+    if (t0.dataset.mxk2 && t0.dataset.ml){ const v = +String(t0.value).replace(",", "."); if (v > 0) (p.ml ||= {})[t0.dataset.mxk2] = v; draw(); } });
   bg.addEventListener("click", async e=>{
-    const k = e.target.closest("[data-mxk]"), q = e.target.closest("[data-mxq]");
+    const k = e.target.closest("[data-mxk]"), q = e.target.closest("[data-mxq]"), ml = e.target.closest("button[data-mxml]");
+    if (ml){ (p.ml ||= {})[ml.dataset.mxk2] = +ml.dataset.mxml; return draw(); }
     if (k){ const v = k.dataset.mxk; p.sel = p.sel.includes(v) ? p.sel.filter(x=>x!==v) : [...p.sel, v]; return draw(); }
     if (q){ const v = q.dataset.mxq; p.q = p.q.includes(v) ? p.q.filter(x=>x!==v) : MT_Q.filter(x=>x===v || p.q.includes(x)); return draw(); }
     if (!e.target.closest("[data-mxsave]")) return;
     const err = m => ($("mxErr").textContent = m), items = mtTxItems(p), txt = mtTxText(p);
-    if (!p.sel.length) return err("Escoge al menos un antibiótico (o borra el tratamiento en Registros).");
-    if (!p.q.length) return err("Escoge el cuarto.");
+    if (!p.sel.length && !p.note) return err("Escoge un antibiótico o escribe la indicación (o borra el tratamiento en Registros).");
+    if (!p.q.length && p.sel.length) return err("Escoge el cuarto.");
     e.target.disabled = true;
     let r = await sb.from("treatments_cow").update({ notes:txt }).eq("id", t.id).select("id");
     if (!r.error && !r.data?.length) r = { error:{ message:"sin permiso para corregirlo" } };
@@ -9149,6 +9169,8 @@ $("mastBody").addEventListener("click", async e=>{
     p.sel = p.sel.includes(k) ? p.sel.filter(x=>x!==k) : [...p.sel, k]; p.auto = false; mtSave(d); return mtRender(); }
   if (q("data-mttxq")){ const [id, k] = q("data-mttxq").split("|"), d = mtDraft(), p = d.rows[id]?.txp; if (!p) return;
     p.q = p.q.includes(k) ? p.q.filter(x=>x!==k) : MT_Q.filter(x=>x===k || p.q.includes(x)); p.auto = false; mtSave(d); return mtRender(); }
+  if (q("data-mttxml")!=null && !t.matches("input")){ const [id, k] = q("data-mttxid").split("|"), d = mtDraft(), p = d.rows[id]?.txp;
+    if (p){ (p.ml ||= {})[k] = +q("data-mttxml"); p.auto = false; mtSave(d); mtRender(); } return; }
   if (t.id==="mtTxGo") return mtTxProgram();
   if (t.id==="mtXls") return mtExport("xls");
   if (t.id==="mtUp") return mtUpload();
@@ -9163,6 +9185,8 @@ $("mastBody").addEventListener("change", async e=>{
   if (t.dataset.mttxad){ const d = mtDraft(), p = d.rows[t.dataset.mttxad]?.txp; if (p){ (p.ai ||= {}).dose = t.value; mtSave(d); } return; }
   if (t.dataset.mttxnn){ const [id, k] = t.dataset.mttxnn.split("|"), d = mtDraft(), p = d.rows[id]?.txp;
     if (p){ (p.n ||= {})[k] = Math.max(1, Math.min(20, Math.round(+t.value) || MT_TX.find(x=>x.k===k).n)); p.auto = false; mtSave(d); mtRender(); } return; }
+  if (t.dataset.mttxid && t.dataset.ml){ const [id, k] = t.dataset.mttxid.split("|"), d = mtDraft(), p = d.rows[id]?.txp;
+    if (p){ const v = +String(t.value).replace(",", "."); if (v > 0) (p.ml ||= {})[k] = v; p.auto = false; mtSave(d); mtRender(); } return; }
   if (t.dataset.mttxn){ const d = mtDraft(), p = d.rows[t.dataset.mttxn]?.txp; if (p){ p.note = t.value.trim().toUpperCase(); p.auto = false; mtSave(d); mtRender(); } return; }
   if (t.id==="mtDate"){ mt.date = t.value || today(); mt.cur = null; mt.hist = {}; mt.lotLast = {}; mt.txh = {}; mt.tmp = {}; return mtRender(); }
 });
@@ -10791,12 +10815,13 @@ async function ivBadge(){
 function renderInv(){
   const s = ivState, d = ivData, reg = ivCan();
   if (!d || d.err){ $("ivBody").innerHTML = `<div class="card"><div class="empty">${esc(d?.err || "Cargando…")}</div></div>`; return; }
-  const parts = [...(canSee("inventario_ver") ? [["inv","📦 Inventarios"]] : []), ...(ivMvGroups().length ? [["mov","🔁 Movimientos"]] : [])];
+  const parts = [...(icCan() ? [["conc","🌾 Llegó concentrado"]] : []), ...(canSee("inventario_ver") ? [["inv","📦 Inventarios"]] : []), ...(ivMvGroups().length ? [["mov","🔁 Movimientos"]] : [])];
   if (!parts.some(x=>x[0]===s.part)) s.part = parts[0]?.[0] || "inv";
   const box = x => `<div class="sheet" style="padding:0;background:none;max-height:none;margin-bottom:10px;overflow:visible">${x}</div>`;
   let h = parts.length > 1 ? box(seg("ivP", parts, s.part)) : "";
   h += ivFarms.length > 1 ? box(seg("ivF", ivFarms.map(f=>[String(f.id), farmLabel(f)]), String(s.farm))) : "";
   if (s.part==="mov"){ $("ivBody").innerHTML = h + ivMvHtml(); return; }
+  if (s.part==="conc"){ $("ivBody").innerHTML = h + icHtml(); return; }
   const tabs = [["stock","Existencias"], ...(reg ? [["pedido","Pedido"],["conteo","Conteo"]] : []), ["prod","Productos"], ["alert","Alertas"]];
   if (!tabs.some(t=>t[0]===s.tab)) s.tab = "stock";
   h += box(`<div class="ivtabs">${seg("ivT", tabs, s.tab)}</div>`);
@@ -11217,6 +11242,57 @@ async function ivDelMove(id){
   if (error || !data?.length) return toast("No se pudo borrar" + (error ? ": " + error.message : " (sin permiso)"));
   toast("Borrado"); document.querySelectorAll(".sheet-bg").forEach(b=>b.remove()); await ivLoad(); renderInv(); ivBadge();
 }
+// ── 🌾 Llegó concentrado (solo Mykau): algo sencillo como "Concentrado de los lotes" del Reporte de ganadería:
+// la fecha y los bultos que llegaron de cada concentrado. Queda como entrada en el inventario.
+let icState = null, icBusy = false;
+const icCan = () => !window.MKC && (ivCan() || canDo("insumos_mov_alimento"));
+const icProds = () => (ivData?.supplies || []).filter(x=>x.active!==false && /concentrado|forraje/i.test(x.category || ""))
+  .sort((a, b)=>(/concentrado/i.test(b.category) - /concentrado/i.test(a.category)) || a.name.localeCompare(b.name));
+const icNum = v => { const n = +String(v ?? "").replace(",", "."); return n > 0 ? n : 0; };
+function icHtml(){
+  icState ||= { date:today(), b:{} };
+  const c = icState, ps = icProds(), fl = esc(farmLabel(ivFarms.find(f=>f.id===ivState.farm) || {}));
+  const tot = ps.reduce((a, x)=>a + icNum(c.b[x.code]), 0);
+  const have = code => { const r = (ivData.stock || []).find(x=>x.code===code); return r ? +r.stock : null; };
+  const recent = (ivData.moves || []).filter(m=>m.kind==="entrada" && ps.some(x=>x.code===m.supply_code)).slice(0, 15);
+  return `<div class="card"><div class="row" style="align-items:center;gap:8px"><b style="flex:1">🌾 Llegó a ${fl}</b><input type="date" id="icDate" value="${c.date}" max="${today()}" style="width:auto"></div>
+      <div class="sub" style="margin-top:6px">Escribe los bultos que llegaron de cada uno. Se suman al inventario de ${fl}.</div>
+      ${tot ? `<div class="rpk" style="margin-top:8px">${ps.filter(x=>icNum(c.b[x.code])).map(x=>`<div><b>${ivN(icNum(c.b[x.code]))}</b><span>${esc(x.name)}</span></div>`).join("")}</div>` : ""}</div>
+    <div class="card" style="padding:6px 14px">${ps.map(x=>{ const h = have(x.code);
+      return `<div class="row" style="gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
+        <div style="flex:1;min-width:0"><b style="font-size:16px">${esc(x.name)}</b>${h!=null ? `<div class="sub">hoy hay ${ivN(h)} ${esc(x.unit || "")}</div>` : ""}</div>
+        <input data-icb="${esc(x.code)}" type="text" inputmode="decimal" placeholder="bultos" value="${esc(c.b[x.code] ?? "")}" style="flex:0 0 86px;min-width:0;text-align:center;font-size:18px;font-weight:700"></div>`; }).join("")
+      || `<div class="empty">No hay concentrados en el catálogo de Insumos.</div>`}</div>
+    <div class="err" id="icErr"></div>
+    <button class="btn" id="icSave" style="margin-bottom:12px;font-size:18px;padding:14px" ${tot ? "" : "disabled"}>💾 Guardar ingreso${tot ? ` · ${ivN(tot)} bultos` : ""}</button>
+    <div class="card"><b>Últimos ingresos de concentrado</b>${ivMovesHtml(recent)}</div>`;
+}
+async function icSave(){
+  if (icBusy) return; const c = icState, err = m => ($("icErr").textContent = m);
+  const ps = icProds().filter(x=>icNum(c.b[x.code]));
+  if (!ps.length) return err("Escribe los bultos de al menos un concentrado.");
+  if (!c.date) return err("Escoge la fecha.");
+  if (!navigator.onLine) return err("Necesitas señal para guardar.");
+  if (!confirm(`¿Guardar el ingreso del ${fmt(c.date)}?\n\n${ps.map(x=>`${x.name}: ${ivN(icNum(c.b[x.code]))} bultos`).join("\n")}`)) return;
+  icBusy = true; $("icSave").disabled = true;
+  const rows = ps.map(x=>{ const pr = ivPres(x)[0] || { name:"Bulto", size:1 }, n = icNum(c.b[x.code]);
+    return { entry_date:c.date, farm_id:ivState.farm, supply_code:x.code, kind:"entrada", packs:n, pack_size:pr.size, qty:Math.round(n*pr.size*1000)/1000,
+      presentation:pr.name, notes:"Llegó concentrado", source:"app" }; });
+  const { error } = await sb.from("supply_entries").insert(rows);
+  icBusy = false;
+  if (error){ $("icSave").disabled = false; return err(/row-level|permission/i.test(error.message) ? "No tienes permiso para registrar en esta finca." : "No se pudo guardar: " + error.message); }
+  toast(`Ingreso guardado ✓ (${ps.length} concentrado${ps.length===1 ? "" : "s"})`);
+  icState = null; await ivLoad(); renderInv(); ivBadge();
+}
+$("ivBody").addEventListener("input", e=>{ const t = e.target;
+  if (t.dataset?.icb!=null){ icState.b[t.dataset.icb] = t.value;
+    const tot = icProds().reduce((a, x)=>a + icNum(icState.b[x.code]), 0), b = $("icSave");
+    if (b){ b.disabled = !tot; b.textContent = `💾 Guardar ingreso${tot ? ` · ${ivN(tot)} bultos` : ""}`; } return; }
+});
+$("ivBody").addEventListener("change", e=>{ const t = e.target;
+  if (t.id==="icDate" && icState){ icState.date = t.value; return; }
+});
+$("ivBody").addEventListener("click", e=>{ if (e.target.closest("#icSave")) icSave(); });
 function ivWire(){
   const body = $("ivBody");
   // se recuerda qué grupos y categorías dejó abiertos (no mientras busca o mira los bajos: ahí se abre todo)
