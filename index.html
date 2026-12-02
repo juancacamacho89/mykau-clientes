@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612012018"></script>
-<script src="clientes.js?v=202612012018"></script>
+<script src="config.js?v=202612021647"></script>
+<script src="clientes.js?v=202612021647"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -773,6 +773,8 @@ const can = k => k==="finanzas_ver" || k==="lacto_ver" || k==="lacto_registrar" 
 const canSee = k => MKC.ok(k) && can(k) !== "N", canDo = k => MKC.ok(k) && can(k) === "R";   // Mykau Clientes: solo sus módulos
 // ── Configuración por finca (☰ → Configuración; tabla farm_settings). Lo que no esté guardado usa estos valores ──
 const CFG_DEF = {
+  // alimento de la Leche diaria (además del concentrado): cada finca le pone el nombre, agrega o quita (☰ Configuración)
+  feeds: window.MKC ? [{ k:"kau_bags", name:"Otro alimento" }, { k:"silage_bags", name:"Silo" }] : [{ k:"kau_bags", name:"KAU" }, { k:"silage_bags", name:"Silo" }],
   repro:{ gest:282, dry:60, vwp:50, heiferMonths:16, heiferKg:380, heiferMonths2:19, heiferKg2:360 },
   racion:{ minL:12, std:[15.9, 19.9, 23.9, 27.9, 31.9], first:[15, 19, 23, 27, 31], kg:[2, 4, 6, 8, 10, 12],
            dimDays:100, dimKg:8, dry0:20, dryLowDays:40, dryLowL:16, caps:[[21, 30, 4], [31, 40, 6]], drop:25, dropStrong:30, maxDown:2,
@@ -782,7 +784,7 @@ const CFG_DEF = {
            minKg:0,                        // por debajo del mínimo de litros (ej. 2 kg = "sin collar")
            names:null, hex:null },         // collar de cada fila de la tabla (vacío = colores de siempre)
   tanks:null,
-  calves:{ auto:true, start:"" },
+  calves:{ auto:true, start:"", weanDays:90, weanKg:110, weanListKg:100 },
   checkup:{ every:14,
     stages:[ { code:"ECO1", label:"ECO1", from:25, late:38, on:true }, { code:"ECO2", label:"ECO2", from:39, late:55, on:true },
              { code:"DPR", label:"DPR", from:56, late:80, on:true }, { code:"DP5", label:"DP5", from:140, late:164, on:true },
@@ -1301,11 +1303,19 @@ function cfRenderAll(){
     ${sec("tanques", "🥛 Tanques de leche", `<div class="sub">Los tanques donde se toma la temperatura (Reporte de ganadería).</div>
       ${(d.tanks || []).map((t, i)=>`<div class="row" style="gap:6px;margin-top:6px"><input data-cftank="${i}" value="${esc(t)}" style="flex:1"><button class="lnk" data-cftankdel="${i}" style="color:var(--s4)">✕</button></div>`).join("")}
       <button class="lnk" data-cftankadd style="margin-top:6px">＋ agregar tanque</button>`)}
+    ${sec("alimento", "🌾 Alimento de la Leche diaria", `<div class="sub">El concentrado siempre va. Aquí van los otros productos que se anotan en bultos cada día: cámbiales el nombre, agrega o quita.</div>
+      ${(d.feeds || []).map((f, i)=>`<div class="row" style="gap:6px;margin-top:6px"><input data-cffeed="${i}" value="${esc(f.name)}" placeholder="Nombre del producto" style="flex:1"><button class="lnk" data-cffeeddel="${i}" style="color:var(--s4)">✕</button></div>`).join("")}
+      <button class="lnk" data-cffeedadd style="margin-top:6px">＋ agregar producto</button>`)}
     ${sec("crias", "🐮 Numeración de las crías", `<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-cfcalfauto ${d.calves?.auto!==false ? "checked" : ""} style="width:22px;height:22px">
         Número automático (al registrar el parto se sugiere el siguiente)</label>
       ${d.calves?.auto!==false ? `<div style="margin-top:8px">Empezar desde el número <input type="number" inputmode="numeric" data-cfn="calves.start" value="${esc(d.calves?.start ?? "")}" style="width:110px;min-width:0;padding:6px"></div>
         <div class="sub">Vacío = sigue la numeración de siempre (Recodo y La Isla llevan una sola serie). Con un número, la finca lleva su propia serie desde ahí.</div>`
         : `<div class="sub" style="margin-top:6px">Manual: en el parto se escribe el número de cada cría.</div>`}`)}
+    ${sec("destete", "🍼 Destete de terneras", `<table style="font-size:14px;width:100%">
+      <tr><td>Meta: edad al destete</td><td style="white-space:nowrap">${num("calves.weanDays", d.calves?.weanDays ?? 90)} días</td></tr>
+      <tr><td>Meta: peso al destete</td><td style="white-space:nowrap">${num("calves.weanKg", d.calves?.weanKg ?? 110)} kg</td></tr>
+      <tr><td>Empezar a programar desde</td><td style="white-space:nowrap">${num("calves.weanListKg", d.calves?.weanListKg ?? 100)} kg</td></tr></table>
+      <div class="sub">En Ingreso rápido → 🍼 Destete salen "Para destetar" las terneras en leche que ya llegan a ese peso (o a la edad meta), para destetarlas en grupo.</div>`)}
     ${sec("repro", "🐄 Reproducción", `<table style="font-size:14px;width:100%">
       <tr><td>Período voluntario de espera</td><td style="white-space:nowrap">${num("repro.vwp", P.vwp)} días</td></tr>
       <tr><td>Secado: días antes del parto</td><td style="white-space:nowrap">${num("repro.dry", P.dry)} días</td></tr>
@@ -1376,6 +1386,7 @@ $("cfBody").addEventListener("change", async e=>{
   if (t.dataset.cft){ cfSetPath(cf.draft, t.dataset.cft, t.type==="color" ? t.value : t.value.trim().toUpperCase()); return; }
   if (t.dataset.cfemode){ cf.draft.racion.earlyMode = t.dataset.cfemode; return; }
   if (t.dataset.cftank!=null){ cf.draft.tanks[+t.dataset.cftank] = t.value.trim(); return; }
+  if (t.dataset.cffeed!=null){ cf.draft.feeds[+t.dataset.cffeed].name = t.value.trim(); return; }
   if (t.matches("[data-cfcalfauto]")){ cf.draft.calves = { ...(cf.draft.calves || {}), auto:t.checked }; return cfRender(); }
   if (t.dataset.cfst!=null){ cf.draft.checkup.stages[+t.dataset.cfst].on = t.checked; return; }
   if (t.dataset.cfstl!=null){ cf.draft.checkup.stages[+t.dataset.cfstl].label = t.value.trim() || cf.draft.checkup.stages[+t.dataset.cfstl].code; return; }
@@ -1417,6 +1428,9 @@ $("cfBody").addEventListener("click", async e=>{
   if (q("data-cfeadel")!=null){ d.racion.early.splice(+q("data-cfeadel"), 1); return cfRender(); }
   if (t.closest("[data-cfcapadd]")){ d.racion.caps = [...(d.racion.caps || []), [41, 50, 8]]; return cfRender(); }
   if (q("data-cfcapdel")!=null){ d.racion.caps.splice(+q("data-cfcapdel"), 1); return cfRender(); }
+  if (t.closest("[data-cffeedadd]")){ const used = (d.feeds ||= []).map(f=>f.k), free = ["kau_bags", "silage_bags"].find(k=>!used.includes(k));
+    d.feeds.push({ k:free || "x" + Date.now().toString(36), name:"" }); return cfRender(); }
+  if (q("data-cffeeddel")!=null){ d.feeds.splice(+q("data-cffeeddel"), 1); return cfRender(); }
   if (t.closest("[data-cfreset]")){ if (!confirm("¿Volver a los valores por defecto? (se aplica al guardar)")) return;
     cf.draft = JSON.parse(JSON.stringify(CFG_DEF)); cf.draft.tanks = [...(RN_TANKS[cf.farm] || [])]; return cfRender(); }
   if (t.closest("[data-cfcopy]")){ const from = +$("cfCopy").value; cf.draft = JSON.parse(JSON.stringify(cfgMerge(CFG_DEF, cf.set[from] || {})));
@@ -1427,7 +1441,8 @@ $("cfBody").addEventListener("click", async e=>{
     if (part(R.std) || part(R.first)) return toast("Completa los litros de la tabla de ración (o deja la columna toda vacía)");
     if ((R.early || []).some(x=>x.to==null || x.kg==null)) return toast("Completa los días y los kg de la ración por días");
     R.early = (R.early || []).slice().sort((a, b)=>+a.to - +b.to);
-    const settings = { repro:d.repro, checkup:d.checkup, calves:{ auto:d.calves?.auto!==false, start:d.calves?.start || "" }, racion:{ ...R, std:R.std.slice(0, n), first:R.first.slice(0, n) }, tanks:(d.tanks || []).filter(Boolean) };
+    const settings = { repro:d.repro, checkup:d.checkup, calves:{ auto:d.calves?.auto!==false, start:d.calves?.start || "", weanDays:+d.calves?.weanDays || 90, weanKg:+d.calves?.weanKg || 110, weanListKg:+d.calves?.weanListKg || 100 }, racion:{ ...R, std:R.std.slice(0, n), first:R.first.slice(0, n) }, tanks:(d.tanks || []).filter(Boolean),
+      feeds:(d.feeds || []).filter(f=>f.name && f.name.trim()).map(f=>({ k:f.k, name:f.name.trim() })) };
     const { error } = await sb.from("farm_settings").upsert({ farm_id:cf.farm, settings, updated_at:new Date().toISOString() }, { onConflict:"farm_id" });
     if (error) return toast(/row-level|permission/i.test(error.message) ? "Sin permiso (falta correr SQL/configuracion.sql)" : "No se pudo guardar: " + error.message);
     toast("Configuración guardada ✓"); await cfgLoad(); await cfLoad(); return cfRender(); }
@@ -3916,7 +3931,7 @@ function rgTables(rows0, pend){
     { t:"Antib.", v:sum2("am_abx_l", "pm_abx_l"), r:1 }, { t:"Personal", v:r=>rgN(r.dm.staff_l ?? ((+r.dm.am_staff_l || 0) + (+r.dm.pm_staff_l || 0) || null)), r:1 },
     { t:"Total L", v:r=>`<b>${rgN(r.dm.total_l)}</b>`, r:1 }, { t:"L/vaca", v:r=>r.dm.cows ? rgN(r.dm.total_l/r.dm.cows) : "—", r:1 },
     { t:"Potrero", v:r=>esc([r.dm.paddock_am, r.dm.paddock_pm].filter(Boolean).filter((x, i, a)=>a.indexOf(x)===i).join(" / ") || "—") },
-    { t:"Conc. bultos", v:L("concentrate_bags"), r:1 }, { t:"KAU", v:L("kau_bags"), r:1 }, { t:"Ensilaje", v:L("silage_bags"), r:1 },
+    { t:"Conc. bultos", v:L("concentrate_bags"), r:1 }, { t:window.MKC ? "Otro alimento" : "KAU", v:L("kau_bags"), r:1 }, { t:"Ensilaje", v:L("silage_bags"), r:1 },
     { t:"Nota", v:r=>esc(r.dm.note || ""), w:120 }, who], true));
   // los demás tipos: una tabla sencilla por tipo
   Object.keys(by).filter(t=>!["Parto","Servicio","Secado","Pesaje de leche","Leche diaria"].includes(t))
@@ -4867,8 +4882,29 @@ async function initRapido(){
 let rqWean = { farm:null, done:new Set() };
 async function rqLoadWean(){
   if (!rq?.farm) return;
-  const r = await psAll(()=>sb.from("cow_events").select("cow_id,cows!inner(farm_id)").eq("cows.farm_id", rq.farm).eq("event_type", "weaning"));
-  rqWean = { farm:rq.farm, done:new Set((r.data || []).map(x=>x.cow_id)) };
+  const [r, wt] = await Promise.all([psAll(()=>sb.from("cow_events").select("cow_id,cows!inner(farm_id)").eq("cows.farm_id", rq.farm).eq("event_type", "weaning")),
+    psAll(()=>sb.from("cow_events").select("cow_id,event_date,weight_kg,cows!inner(farm_id,birth_date)").eq("event_type", "weight").gt("weight_kg", 0)
+      .eq("cows.farm_id", rq.farm).gte("event_date", addDays(today(), -400)).order("event_date"))]);
+  rqWean = { farm:rq.farm, done:new Set((r.data || []).map(x=>x.cow_id)), ...sgWeights(wt.error ? [] : wt.data || []) };
+}
+// peso de hoy: último pesaje (≤ 7 días tal cual); si es más viejo se proyecta con su ganancia (2 pesajes ≥ 14 días) o la del hato
+function wnEst(ws, c, date, herd){
+  ws = (ws || []).filter(w=>w.d <= date); const last = ws[ws.length - 1], hAdg = herd?.adg || 0.8;
+  if (!last) return c.birth_date ? { kg:Math.round((herd?.birthKg || 35) + hAdg * days(c.birth_date, date)), est:true, none:true, adg:hAdg } : null;
+  const prev = [...ws].reverse().find(w=>days(w.d, last.d) >= 14);
+  let adg = prev ? (last.kg - prev.kg) / days(prev.d, last.d) : null; if (adg==null || adg < 0.2 || adg > 1.5) adg = hAdg;
+  const dd = days(last.d, date); if (dd <= 7) return { kg:last.kg, d:last.d, adg };
+  return { kg:Math.round(last.kg + adg * dd), d:last.d, est:true, adg };
+}
+const wnKg = c => wnEst(rqWean.W?.[c.id], c, today(), rqWean);
+function wnGoal(farm){ const c = fcfg(farm).calves || {}; return { days:+c.weanDays || 90, kg:+c.weanKg || 110, list:+c.weanListKg || 100 }; }
+// para destetar: en leche y ya con el peso para programar (o con la edad meta)
+const wnProg = c => { if (!rqWeanOk(c)) return false; const g = wnGoal(rq.farm), w = wnKg(c);
+  return (w && w.kg >= g.list) || days(c.birth_date, today()) >= g.days; };
+function wnTag(c){
+  const g = wnGoal(rq.farm), w = wnKg(c), age = days(c.birth_date, today()), okK = w && w.kg >= g.kg, okD = age >= g.days;
+  return `<b style="color:${okK ? "var(--accent)" : "var(--ink)"}">${w ? (w.est ? "~" : "") + w.kg + " kg" : "sin peso"}</b> · <b style="color:${okD ? "var(--accent)" : "var(--ink)"}">${age} d</b>`
+    + (okK && okD ? ` · <b style="color:var(--accent)">✅ lista</b>` : wnProg(c) ? ` · <span>🍼 programar</span>` : "");
 }
 const rqWeanOk = c => !(c.lactation_num > 0) && !!c.birth_date && days(c.birth_date, today()) <= 365 && !rqWean.done.has(c.id);
 const WN_MAX = 120;   // después de 120 días de nacida ya no se cuenta como ternera en leche (por si falta registrar su destete)
@@ -4891,9 +4927,9 @@ async function wnSummaryHtml(farm){
   if (!navigator.onLine) return "";
   const from = addDays(today(), -120);
   const [ev, wt] = await Promise.all([
-    psAll(()=>sb.from("cow_events").select("cow_id,event_date,cows!inner(farm_id,birth_date)").eq("cows.farm_id", farm).eq("event_type", "weaning").gte("event_date", from).order("event_date")),
+    psAll(()=>sb.from("cow_events").select("cow_id,event_date,details,cows!inner(farm_id,birth_date)").eq("cows.farm_id", farm).eq("event_type", "weaning").gte("event_date", from).order("event_date")),
     psAll(()=>sb.from("cow_events").select("cow_id,event_date,weight_kg,cows!inner(farm_id)").eq("cows.farm_id", farm).eq("event_type", "weight").gt("weight_kg", 0).gte("event_date", addDays(from, -WN_MAX)).order("event_date"))]);
-  const rows = ev.data || [];
+  const rows = (ev.data || []).filter(r=>!r.details?.approx);
   if (!rows.length) return `<div class="sub">Todavía no hay destetes registrados en los últimos 120 días.</div>`;
   const born = rows.map(r=>r.cows?.birth_date).filter(Boolean).sort()[0] || from;
   const lt = await wnLiters(farm, born, today());
@@ -5008,6 +5044,10 @@ function renderRapido0(){
           ${np ? `<button class="btn ghost" data-rqmarkplan="1" style="margin-top:6px">🌙 Marcar ${np===1 ? "la que toca secar" : "las " + np + " para secar"}</button>` : ""}
           <div class="sub" style="margin-top:4px">Para secar = las programadas y las preñadas en leche con secado esperado en los próximos ${rqDryWin()} días (o ya pasado), de la que se seca primero a la última. En rojo las de 14 días o menos; el botón 🌙 marca solo esas.</div>
           ${pl ? `<div class="sub" style="margin-top:4px">En rojo: para secar y bajitas. Toca el número para ver preñez y secado esperado.</div>` : ""}`; })() : ""}
+      ${rq.type==="weaning" ? (()=>{ const g = wnGoal(rq.farm), np = rqCows.filter(wnProg).length;
+        return `<div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${[["","Todas en leche"],["prog",`🍼 Para destetar (${np})`]].map(([k,t])=>`<button class="${(rq.wnF||"")===k ? "on" : ""}" data-rqwf="${k}">${t}</button>`).join("")}</div></div>
+          ${np ? `<button class="btn ghost" data-rqmarkwn="1" style="margin-top:6px">🍼 Marcar ${np===1 ? "la que está para destetar" : "las " + np + " para destetar"}</button>` : ""}
+          <div class="sub" style="margin-top:4px">Meta: <b>${g.days} días y ${g.kg} kg</b>. Para destetar = las que ya pesan ${g.list} kg o más (o tienen ${g.days} días), de la más pesada a la más liviana. Se destetan en grupo: puedes quitar o agregar alguna antes de ejecutar. ~ = peso estimado con su ganancia diaria desde el último pesaje.</div>`; })() : ""}
       ${rqOvsOn() ? (()=>{ const n = Object.keys(rqOvs?.plans || {}).filter(id=>rqCows.some(c=>c.id===id)).length;
         return `<div class="hscard" style="margin-top:6px"><b>💉 Ovsynch / OVS2: ${n} vaca${n===1 ? "" : "s"} para inseminar</b> <span class="sub">(programadas en el chequeo hasta el ${fmt(rq.date)})</span>
           <div class="chips sm" style="margin-top:6px"><button class="${rq.ovsF ? "on" : ""}" data-rqovsf="1">Solo las de Ovsynch</button><button class="${rq.ovsF ? "" : "on"}" data-rqovsf="0">Todas</button>${n ? `<button data-rqovsmark="1">✓ Marcar las ${n}</button>` : ""}</div>
@@ -5112,12 +5152,13 @@ const rqShown = () => { const tk = rqTokens(), dry = rq.type==="dry_off";
   if (dry && rq.dryF==="prog" && !rq.dryOrd){ const k = c => { const x = rqDryInfo(c); return x.plan?.due || x.dry || "9999"; };
     return L.sort((a, b)=>k(a).localeCompare(k(b)) || byNum(a.id, b.id)); }
   if (dry) return L.sort((a, b)=>byNum(a.id, b.id));   // secado "por número": de menor a mayor
+  if (rq.type==="weaning" && rq.wnF==="prog") return L.sort((a, b)=>(wnKg(b)?.kg ?? 0) - (wnKg(a)?.kg ?? 0) || byNum(a.id, b.id));
   return L; };
 const rqDryProg = c => { const x = rqDryInfo(c); return !x.driedOff && (!!x.plan || x.due || x.soon); };
 const rqShown0 = (tk, dry) => { 
   return rqCows.filter(c=>(!rq.pen || (c.pen||"—")===rq.pen) && (!tk.length || (tk.length > 1 ? tk.includes(c.id) : c.id.includes(tk[0])))
     && (!(rqOvsOn() && rq.ovsF) || !!rqOvs?.plans[c.id])
-    && (rq.type!=="weaning" || rqWeanOk(c))
+    && (rq.type!=="weaning" || (rq.wnF==="prog" ? wnProg(c) : rqWeanOk(c)))
     && (!dry || !rq.dryF || (rq.dryF==="prog" ? rqDryProg(c) : rq.dryF==="low" ? rqDryInfo(c).low : rq.dryF==="lac" ? /(^|\/)Lac/.test(c.status || "") : true))); };
 function rqListHtml(shown){
   const tk = rqTokens(), miss = tk.length > 1 ? tk.filter(t=>!shown.some(c=>c.id===t)) : [];
@@ -5127,7 +5168,7 @@ function rqListHtml(shown){
   if (rq.type==="dry_off") return head + shown.map(rqDryRow).join("") || `<div class="empty">Sin animales${rq.dryF ? " con ese filtro" : ""}</div>`;
   return head + shown.map(c=>`<label style="display:flex;gap:10px;align-items:center;padding:7px 2px;margin:0;border-bottom:1px solid var(--line);color:var(--ink);font-size:15px;font-weight:400">
           <input type="checkbox" data-rqc="${esc(c.id)}" ${rq.sel.has(c.id) ? "checked" : ""} style="width:22px;height:22px;flex:none">
-          <b style="min-width:62px">${esc(c.id)}</b><span class="sub" style="flex:1">${esc(c.pen||"")} · ${esc(rqInfo(c))}${rqOvsOn() && rqOvs?.plans[c.id] ? ` · <b style="color:var(--accent)">💉 ${esc(rqOvs.plans[c.id].note || "Ovsynch")} → inseminar ${fmt(rqOvs.plans[c.id].due_date)}</b>` : ""}</span>
+          <b style="min-width:62px">${esc(c.id)}</b><span class="sub" style="flex:1">${esc(c.pen||"")} · ${rq.type==="weaning" && c.birth_date ? wnTag(c) : esc(rqInfo(c))}${rqOvsOn() && rqOvs?.plans[c.id] ? ` · <b style="color:var(--accent)">💉 ${esc(rqOvs.plans[c.id].note || "Ovsynch")} → inseminar ${fmt(rqOvs.plans[c.id].due_date)}</b>` : ""}</span>
           ${rq.type==="exit" || rq.type==="weaning" ? `<input data-rqwt="${esc(c.id)}" inputmode="decimal" placeholder="kg" value="${esc(rq.d.w?.[c.id] || "")}" style="width:78px;flex:none;padding:8px;font-size:15px">` : ""}</label>`).join("") || `<div class="empty">Sin animales</div>`;
 }
 function rqDryRow(c){
@@ -5268,6 +5309,8 @@ $("rqBody").addEventListener("click", async e=>{
     if (miss.length) toast(`No están activos en esta finca: ${miss.join(", ")}`);
     return; }
   if (q("data-rqdf")!=null){ rqRead(); rq.dryF = q("data-rqdf"); return renderRapido(); }
+  if (q("data-rqwf")!=null){ rqRead(); rq.wnF = q("data-rqwf"); return renderRapido(); }
+  if (q("data-rqmarkwn")){ rqRead(); rqCows.filter(wnProg).forEach(c=>rq.sel.add(c.id)); rq.wnF = "prog"; return renderRapido(); }
   if (q("data-rqdo")!=null){ rqRead(); rq.dryOrd = q("data-rqdo"); return renderRapido(); }
   if (q("data-rqdw")!=null){ rqRead(); store.set("rqDryWin", q("data-rqdw")); return renderRapido(); }
   if (q("data-rqmarkplan")){ rqRead(); rqCows.filter(c=>!rqDryInfo(c).driedOff && (rqDryD?.plans[c.id] || rqDryInfo(c).due)).forEach(c=>rq.sel.add(c.id)); rq.dryF = "prog"; return renderRapido(); }
@@ -6569,14 +6612,12 @@ const LS_GEST = 282, LS_DRY = 60, LS_DPSEC = 220;
 const RS_DAYS = 25, RS_WIN = 3, RS_DOSE = 3;   // como Interherd: parto = servicio + 282 d · secado = parto − 60 · DPSEC = servicio + 220
 const LS_LISTS = [
   ["chequeo", "🩺 Para chequeo", "Las que entran al chequeo reproductivo de esa fecha (mismo cálculo del módulo Chequeo): para marcarlas el día antes", ""],
-  ["resincro", "💉 OVS2", "Resincro por grupo de Ovsynch: todas las inseminadas hasta el día 10 (también las inseminadas antes); salen las inseminadas después del día 10 o con diagnóstico. El OVS2 no se resincroniza. Primer Gestar del OVS2, 7 días antes del chequeo", "resincro"],
+  ["parto", "🐄 Vacas próximas", "Parto esperado en los próximos 21 días (o ya pasado)", ""],
   ["secar", "🌙 Para secar", "Las programadas para secar (con su fecha) y las preñadas en lactancia con secado en los próximos 14 días (o ya pasado)", "dry_off"],
-  ["parto", "🐄 Próximas a parto", "Parto esperado en los próximos 21 días (o ya pasado)", ""],
-  ["sinserv", "⏳ Sin servir", "Informativa · en lactancia, vacías, más de 60 días de paridas y sin servicio (anestro)", "service"],
-  ["repet", "🔁 Repetidoras", "Informativa · 3 o más servicios en esta lactancia sin quedar preñadas", "service"],
-  ["novillas", "🐂 Novillas para servir", "Informativa · 16 meses o más y 380 kg o más, sin servicio", "service"],
-  ["abiertas", "⚠️ Abiertas largas", "Informativa · más de 150 días de paridas y vacías", ""],
-  ["descarte", "🚪 Descarte / venta", "Vacas en descarte: programadas (resultado DESCARTE en el chequeo, 🚪 Descarte u hoja de vida) con su fecha y motivo, y las que ya están en estado Descarte", ""]];
+  ["descarte", "🚪 Descartes", "Vacas en descarte: programadas (resultado DESCARTE en el chequeo, 🚪 Descarte u hoja de vida) con su fecha y motivo, y las que ya están en estado Descarte", ""],
+  ["destetar", "🍼 Para destetar", "Terneras en leche que llegan a la meta de destete en los próximos 15 días (peso o edad de ☰ Configuración → Destete). Peso de hoy estimado con su ganancia diaria desde el último pesaje (~). Se destetan en grupo: puedes adelantar alguna", "weaning"],
+  ["ovsynch", "💉 Ovsynch", "Vacas en Ovsynch pendientes de inseminar, con su fecha de inseminación (programadas en el chequeo)", "service"],
+  ["resincro", "💉 OVS2", "Resincro por grupo de Ovsynch: todas las inseminadas hasta el día 10 (también las inseminadas antes); salen las inseminadas después del día 10 o con diagnóstico. El OVS2 no se resincroniza. Primer Gestar del OVS2, 7 días antes del chequeo", "resincro"]];
 // Mykau Clientes: ningún cliente hace resincro (Juan 25/11/2026) → sin la lista OVS2
 if (window.MKC) LS_LISTS.splice(LS_LISTS.findIndex(l=>l[0]==="resincro"), 1);
 let lsData = null, lsState = { farm:null, list:"chequeo", pen:"", sel:new Set(), ckDate:null, ord:"num", q:"" };
@@ -7582,7 +7623,7 @@ async function lsLoad(force){
   lsData = parts.length===1 && lsState.farm!==0 ? parts[0] : { farm:lsState.farm, at:Math.min(...parts.map(p=>p.at)),
     cows:parts.flatMap(p=>(p.cows || []).map(c=>({ ...c, farm_id:c.farm_id ?? p.farm }))), ev:parts.flatMap(p=>p.ev || []),
     lacto:parts.flatMap(p=>p.lacto || []), plans:parts.flatMap(p=>p.plans || []), rs:parts.flatMap(p=>p.rs || []), dryPlans:parts.flatMap(p=>p.dryPlans || []),
-    cullPlans:parts.flatMap(p=>p.cullPlans || []) };
+    cullPlans:parts.flatMap(p=>p.cullPlans || []), ovsPlans:parts.flatMap(p=>p.ovsPlans || []) };
   await lsRsLoad();
 }
 // grupo de resincro del día del Gestar (Listas → OVS2): por defecto el miércoles siguiente al último chequeo (o el de después)
@@ -7604,22 +7645,26 @@ async function lsFetch(farm){
   {
     const c = await psAll(()=>sb.from("cows").select("id,pen,status,birth_date,last_calving,lactation_num,sex,farm_id").eq("farm_id", farm).eq("active", true).order("id"));
     const e = await psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,result,weight_kg,category,cows!inner(farm_id)").eq("cows.farm_id", farm)
-      .gte("event_date", addDays(today(), -600)).in("event_type", ["service","calving","ultrasound","preg_check","repro_exam","embryo_loss","abortion","weight"]).order("event_date"));
+      .gte("event_date", addDays(today(), -600)).in("event_type", ["service","calving","ultrasound","preg_check","repro_exam","embryo_loss","abortion","weight","weaning"]).order("event_date"));
     const lc = await sb.from("lacto_program").select("cow_id").eq("farm_id", farm).eq("active", true);   // vacas hoy en el programa de Lactotropina (módulo 💉, ya no el Excel)
     const pl = await sb.from("cow_plans").select("cow_id,due_date,note,created_at,plan_type").eq("farm_id", farm).in("plan_type", PL_CK_TYPES).eq("status", "pending");
     const rs = await sb.from("treatments_cow").select("cow_id,start_date").eq("farm_id", farm).eq("protocol", "Ovsynch").like("notes", "%resincro%").gte("start_date", addDays(today(), -60));
     const dp = await sb.from("cow_plans").select("cow_id,due_date,note").eq("farm_id", farm).eq("plan_type", "secado").eq("status", "pending");   // secados programados
     const cp = await sb.from("cow_plans").select("cow_id,due_date,note").eq("farm_id", farm).eq("plan_type", "descarte").eq("status", "pending");   // descartes programados (lista Descarte / venta)
+    const op = await sb.from("cow_plans").select("cow_id,due_date,note").eq("farm_id", farm).eq("plan_type", "inseminar").eq("status", "pending");   // Ovsynch por inseminar
     if (!c.error && !e.error){ jset(key, { farm, at:Date.now(), cows:c.data, ev:e.data.map(x=>[x.cow_id, x.event_date, x.event_type, noSex(x.result), x.weight_kg, x.category]),
       lacto: lc.error ? [] : lc.data, plans: pl.error ? [] : pl.data.map(x=>[x.cow_id, x.due_date, x.note, x.created_at.slice(0, 10), x.plan_type]),
       rs: rs.error ? [] : rs.data.map(x=>[x.cow_id, x.start_date]), dryPlans: dp.error ? [] : dp.data.map(x=>[x.cow_id, x.due_date, x.note]),
-      cullPlans: cp.error ? [] : cp.data.map(x=>[x.cow_id, x.due_date, x.note]) }); }
+      cullPlans: cp.error ? [] : cp.data.map(x=>[x.cow_id, x.due_date, x.note]), ovsPlans: op.error ? [] : op.data.map(x=>[x.cow_id, x.due_date, x.note]) }); }
   }
 }
 // cada vaca: días en leche, servicios de esta lactancia, preñez, parto esperado y secado
 function lsCompute(){
   const D = today(), evBy = {};
   (lsData?.ev || []).forEach(([id, d, t, r, w, c])=>(evBy[id] ||= []).push({ d, t, r, w, c }));
+  // ganancia diaria del hato (terneras) para proyectar el peso de las que no tienen 2 pesajes
+  const born = Object.fromEntries((lsData?.cows || []).map(c=>[c.id, c.birth_date]));
+  const herd = sgWeights((lsData?.ev || []).filter(e=>e[2]==="weight" && +e[4] > 0).map(([id, d, , , w])=>({ cow_id:id, event_date:d, weight_kg:w, cows:{ birth_date:born[id] } })));
   return (lsData?.cows || []).map(c=>{
     // Interherd reutiliza números: solo lo ocurrido desde que nació este animal (igual que el módulo Chequeo)
     const ev = (evBy[c.id] || []).filter(e=>!c.birth_date || e.d >= c.birth_date);
@@ -7647,7 +7692,18 @@ function lsCompute(){
     // descarte: programado (chequeo con resultado DESCARTE, 🚪 Descarte u hoja de vida) o estado "Desc." de Interherd
     const cp = (lsData?.cullPlans || []).filter(p=>p[0]===c.id).sort((a, b)=>a[1].localeCompare(b[1]))[0];
     const cull = cp || /(^|\/)Desc\.?(\/|$)/i.test(st) ? { due:cp?.[1] || null, note:cp?.[2] || "" } : null;
-    return { c, C, ck, doubt, rs, cull, dryPlan: dp && !dried ? { due:dp[1], note:dp[2] } : null, dried, lacto: lsLactoSet().has(c.id), del: C ? days(C, D) : null, svs, sv, preg, lac, exp, dry, gest: preg && sv ? days(sv.d, D) : null,
+    // Ovsynch por inseminar (plan del chequeo)
+    const op = (lsData?.ovsPlans || []).filter(p=>p[0]===c.id).sort((a, b)=>a[1].localeCompare(b[1]))[0];
+    // destete: terneras en leche (sin destete, sin partos, menores de 1 año) que llegan a la meta en los próximos 15 días
+    let wean = null;
+    if (!(c.lactation_num > 0) && !C && c.birth_date && days(c.birth_date, D) <= 365 && !ev.some(e=>e.t==="weaning")){
+      const g = wnGoal(cf), ws = ev.filter(e=>e.t==="weight" && +e.w > 0).map(e=>({ d:e.d, kg:+e.w }));
+      const now = wnEst(ws, c, D, herd), age = days(c.birth_date, D);
+      const kgDay = now ? (now.kg >= g.kg ? D : addDays(D, Math.ceil((g.kg - now.kg) / Math.max(0.2, now.adg)))) : null, ageDay = addDays(c.birth_date, g.days);
+      const ready = [kgDay, ageDay].filter(Boolean).sort()[0];
+      wean = { g, now, age, kgDay, ageDay, ready, soon: ready <= addDays(D, 15) };
+    }
+    return { c, C, ck, doubt, rs, cull, wean, ovs: op ? { due:op[1], note:op[2] } : null, dryPlan: dp && !dried ? { due:dp[1], note:dp[2] } : null, dried, lacto: lsLactoSet().has(c.id), del: C ? days(C, D) : null, svs, sv, preg, lac, exp, dry, gest: preg && sv ? days(sv.d, D) : null,
       ageM: c.birth_date ? days(c.birth_date, D)/30.44 : null, w: w ? +w.w : null, heifer: !(c.lactation_num > 0) && !C };
   });
 }
@@ -7737,11 +7793,13 @@ function lsPick(all, k){
     repet: x=>!x.preg && x.svs.length >= 3,
     novillas: x=>x.heifer && !x.svs.length && !x.preg && x.ageM >= 16 && (x.w==null || x.w >= 380),
     abiertas: x=>x.lac && !x.preg && x.del > 150,
-    descarte: x=>!!x.cull }[k];
+    descarte: x=>!!x.cull, destetar: x=>!!x.wean?.soon, ovsynch: x=>!!x.ovs }[k];
   const sortBy = { resincro:(a,b)=>byNum(a.c.pen||"", b.c.pen||"") || byNum(a.c.id, b.c.id), chequeo:(a,b)=>byNum(a.c.pen||"", b.c.pen||"") || CKO.indexOf(a.ck.cat) - CKO.indexOf(b.ck.cat) || byNum(a.c.id, b.c.id),
     secar:(a,b)=>(a.dryPlan?.due || a.dry || "").localeCompare(b.dryPlan?.due || b.dry || ""), parto:(a,b)=>a.exp.localeCompare(b.exp), sinserv:(a,b)=>b.del - a.del,
     repet:(a,b)=>b.svs.length - a.svs.length, novillas:(a,b)=>b.ageM - a.ageM, abiertas:(a,b)=>b.del - a.del,
-    descarte:(a,b)=>(a.cull.due || "9").localeCompare(b.cull.due || "9") || byNum(a.c.pen||"", b.c.pen||"") || byNum(a.c.id, b.c.id) }[k];
+    descarte:(a,b)=>(a.cull.due || "9").localeCompare(b.cull.due || "9") || byNum(a.c.pen||"", b.c.pen||"") || byNum(a.c.id, b.c.id),
+    destetar:(a,b)=>a.wean.ready.localeCompare(b.wean.ready) || (b.wean.now?.kg ?? 0) - (a.wean.now?.kg ?? 0),
+    ovsynch:(a,b)=>a.ovs.due.localeCompare(b.ovs.due) || byNum(a.c.pen||"", b.c.pen||"") || byNum(a.c.id, b.c.id) }[k];
   return all.filter(f).sort(sortBy);
 }
 // Para secar: cuartos (pezones) perdidos de cada vaca, de los chequeos de mastitis (igual que Ingreso rápido → Secado)
@@ -7786,6 +7844,12 @@ function lsDetail(x, k){
   if (k==="repet") return `${x.svs.length} servicios · último ${fmt(x.sv.d)}${x.del!=null ? ` · ${x.del} d de parida` : ""}`;
   if (k==="novillas") return `${Math.floor(x.ageM)} meses${x.w ? ` · ${x.w} kg` : " · sin peso"}`;
   if (k==="abiertas") return `${x.del} d de parida · ${x.svs.length} servicio${x.svs.length===1?"":"s"}`;
+  if (k==="destetar"){ const w = x.wean, ok = w.kgDay && w.kgDay <= D;
+    return `<b>${w.now ? (w.now.est ? "~" : "") + w.now.kg + " kg" : "sin peso"}</b> · ${w.age} d`
+      + (ok && w.age >= w.g.days ? ` · <b style="color:var(--accent)">✅ lista (${w.g.kg} kg y ${w.g.days} d)</b>`
+        : ` · ${w.kgDay ? (ok ? `ya tiene ${w.g.kg} kg` : `${w.g.kg} kg el ${fmt(w.kgDay)}`) : ""}${w.age >= w.g.days ? ` · ya tiene ${w.g.days} d` : ` · ${w.g.days} d el ${fmt(w.ageDay)}`}`)
+      + (w.now?.d ? ` <span class="sub">(pesada ${fmt(w.now.d).slice(0, 5)})</span>` : ""); }
+  if (k==="ovsynch") return `<b>inseminar ${fmt(x.ovs.due)}</b> (${dd(x.ovs.due)})${x.ovs.note ? " · " + esc(x.ovs.note) : ""}`;
   if (k==="descarte") return (x.cull.due ? `<b style="color:var(--s4)">🚪 venta ${fmt(x.cull.due)}</b> (${dd(x.cull.due)})` : `<b>🚪 en descarte</b>`)
     + (x.cull.note ? ` · ${esc(x.cull.note.replace(/\s*\(examen \d+\)/, ""))}` : "")
     + ` · ${x.preg ? `preñada${x.gest!=null ? " " + x.gest + " d" : ""}` : "vacía"}${x.del!=null && x.lac ? ` · ${x.del} d de parida` : x.dried ? " · seca" : ""}`;
@@ -8032,6 +8096,7 @@ async function lsRpPdf(){
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 function renderListas(){
+  if (!LS_LISTS.some(l=>l[0]===lsState.list)) lsState.list = "chequeo";   // listas que ya no existen (Sin servir, Repetidoras…)
   const s = lsState, farms = (jget("mkFarms", []).length ? jget("mkFarms", []) : [{ id:1, herd:"RC" }, { id:7, herd:"ISLA" }]);
   if (!lsData){ $("lsBody").innerHTML = `<div class="card"><div class="empty">Abre las listas una vez con señal.</div></div>`; return; }
   const all = lsCompute(), counts = Object.fromEntries(LS_LISTS.map(([k])=>[k, lsPick(all, k).length]));
@@ -8065,7 +8130,7 @@ function renderListas(){
         <button class="btn ghost" id="lsShare">📤 Compartir lista</button>
         ${s.list==="chequeo" ? `<button class="btn ghost" id="lsPdf">📄 PDF</button><button class="btn" id="lsPdfSend">✉️ Enviar PDF</button>` : ""}
         ${s.list==="resincro" && (canDo("chequeo") || canDo("salud_tratar")) ? `<button class="btn" id="lsRsGo">💉 Gestar a marcadas</button>` : ""}
-        ${L[3] && L[3]!=="resincro" && canDo(RQ_TYPES.find(t=>t[0]===L[3])?.[2]) ? `<button class="btn" id="lsRq">⚡ ${L[3]==="dry_off" ? "Secar" : "Servir"} marcadas</button>` : ""}</div>` : ""}
+        ${L[3] && L[3]!=="resincro" && canDo(RQ_TYPES.find(t=>t[0]===L[3])?.[2]) ? `<button class="btn" id="lsRq">⚡ ${{ dry_off:"Secar", weaning:"Destetar" }[L[3]] || "Servir"} marcadas</button>` : ""}</div>` : ""}
     </div>`;
 }
 $("lsBody").addEventListener("click", async e=>{
@@ -8103,7 +8168,7 @@ $("lsBody").addEventListener("click", async e=>{
     // Ingreso rápido trabaja con una finca: con "Ambas" las marcadas tienen que ser de la misma
     const fs = [...new Set(ids.map(id=>(lsData?.cows || []).find(c=>c.id===id)?.farm_id ?? s.farm))];
     if (fs.length > 1) return toast("Marcaste vacas de las dos fincas: haz una finca a la vez");
-    rq = { type:L[3], farm:fs[0] || s.farm, pen:"", q:"", sel:new Set(ids), date:today(), d:{} };
+    rq = { type:L[3], farm:fs[0] || s.farm, pen:"", q:"", sel:new Set(ids), date:today(), d: s.list==="ovsynch" ? { cat:"Ovsynch" } : {} };
     location.hash = "rapido"; window.scrollTo({top:0});
   }
 });
@@ -11528,6 +11593,9 @@ const DM_FIELDS = [
   ["pm", "Tarde",  [["pm_tank_l","Tanque (L)"],["pm_staff_l","Personal (L)"],["pm_calves_l","Terneras (L)"],["pm_abx_l","Antibiótico (L)"],["paddock_pm_id","Potrero","paddock"]]],
   ["day","Día",    [["cows","# Vacas"],["concentrate_bags","Concentrado (bultos)"],["kau_bags","KAU (bultos)"],["silage_bags","Silo (bultos)"]]],
 ];
+// campos de la planilla según la finca: concentrado + los productos que la finca configuró (los nuevos van en feed_extra.items)
+const dmFieldsOf = farm => DM_FIELDS.map(([id, title, fs])=>id!=="day" ? [id, title, fs]
+  : [id, title, [["cows","# Vacas"], ["concentrate_bags","Concentrado (bultos)"], ...(fcfg(farm).feeds || []).map(f=>[f.k, `${f.name} (bultos)`])]]);
 const DM_L = ["am_tank_l","pm_tank_l","am_staff_l","pm_staff_l","am_calves_l","pm_calves_l","am_abx_l","pm_abx_l"];   // personal: mañana + tarde (en Supabase staff_l = la suma)
 const dmTotal = r => DM_L.reduce((a,k)=>a + (+r[k]||0), 0);
 const dmKey = (farm, pen, date) => `dm:${farm}|${pen}|${date}`;
@@ -11625,6 +11693,7 @@ async function openDaily(){
         sb.from("cows").select("id", { count:"exact", head:true }).eq("farm_id", farm).eq("pen", pen).eq("active", true).ilike("status", "%Lac%"),
       ]);
       if (ex.data) DM_FIELDS.forEach(([,,fs])=>fs.forEach(([k])=>{ if (ex.data[k]!=null) r[k] = ex.data[k]; })), r.note = ex.data.note, r.saved = { id:ex.data.id, by:ex.data.entered_by };
+      if (ex.data?.feed_extra){ r.feed_extra = ex.data.feed_extra; Object.entries(ex.data.feed_extra.items || {}).forEach(([k, v])=>{ if (v?.bags!=null) r[k] = v.bags; }); }
       // registros de antes (solo el personal del día): se muestra en la mañana
       if (ex.data && ex.data.staff_l!=null && ex.data.am_staff_l==null && ex.data.pm_staff_l==null) r.am_staff_l = ex.data.staff_l;
       // registros viejos con el potrero escrito a mano: se busca en el catálogo
@@ -11641,7 +11710,7 @@ function renderDaily(){
   const r = dmCur;
   $("dmForm").innerHTML = `<div class="dm">
     ${r.saved && dmMissing(r).length ? `<div class="warn" style="margin-top:8px">⏳ Guardado por partes · falta: <b>${dmMissing(r).join(", ")}</b></div>` : ""}
-    ${DM_FIELDS.map(([id, title, fs])=>`<h4>${title}</h4><div class="grid">${fs.map(([k, lab, t])=>{ const pend = DM_REQ.some(([q])=>q===k) && (r[k]==null || r[k]==="");
+    ${dmFieldsOf(r.farm_id).map(([id, title, fs])=>`<h4>${title}</h4><div class="grid">${fs.map(([k, lab, t])=>{ const pend = DM_REQ.some(([q])=>q===k) && (r[k]==null || r[k]==="");
       return `<div><label>${lab}${k==="cows"&&r.cowsAuto?" · de la app":""}${pend ? ` <span style="color:var(--s2)">⏳</span>` : ""}</label>
       ${t==="paddock" ? dmPadSelect(k, r) : `<input data-k="${k}" ${t==="text" ? `autocapitalize="characters"` : `inputmode="decimal"`} value="${esc(r[k]??"")}" ${pend ? `class="dmpend" placeholder="pendiente"` : ""}>`}</div>`; }).join("")}</div>`).join("")}
     <label class="sub" style="display:block;margin-top:10px">Nota</label><input data-k="note" value="${esc(r.note??"")}">
@@ -11694,7 +11763,7 @@ $("dmForm").addEventListener("click", async e=>{
   }
   if (e.target.id!=="dmSave") return;
   const r = dmCur;
-  const has = DM_FIELDS.some(([,,fs])=>fs.some(([k])=>k!=="cows" && r[k]!=null && r[k]!==""));
+  const has = dmFieldsOf(r.farm_id).some(([,,fs])=>fs.some(([k])=>k!=="cows" && r[k]!=null && r[k]!==""));
   if (!has) return $("dmErr").textContent = "Escribe al menos un dato (tanque, antibiótico, concentrado…).";
   $("dmErr").textContent = "";
   const ob = jget("dmOutbox", []); if (!ob.includes(r.key)) { ob.push(r.key); jset("dmOutbox", ob); }
@@ -11712,6 +11781,10 @@ async function flushDaily(){
     // solo los campos con dato (así mañana y tarde se pueden subir por separado sin borrarse)
     const row = { farm_id:r.farm_id, pen:r.pen, rec_date:r.rec_date, source:"app" };
     DM_FIELDS.forEach(([,,fs])=>fs.forEach(([k])=>{ if (r[k]!=null && r[k]!=="") row[k] = r[k]; }));
+    // productos agregados por la finca: van en feed_extra.items (con su nombre), sin borrar lo que ya traía
+    const xs = (fcfg(r.farm_id).feeds || []).filter(f=>/^x/.test(f.k) && r[f.k]!=null && r[f.k]!=="");
+    if (xs.length){ const fe = { ...(r.feed_extra || {}) }; fe.items = { ...(fe.items || {}) };
+      xs.forEach(f=>{ fe.items[f.k] = { name:f.name, bags:+r[f.k] }; }); row.feed_extra = fe; }
     if (r.note) row.note = r.note;
     // el número del potrero también queda escrito (como antes)
     ["am","pm"].forEach(x=>{ const pd = jget(`dmPads:${r.farm_id}`, []).find(p=>p.id===row[`paddock_${x}_id`]); if (pd) row[`paddock_${x}`] = pd.number; });
@@ -12545,6 +12618,13 @@ async function ckCowExtras(farm, D, id, r){
     if (e2 || !t?.length) toast("Los resultados subieron, pero un tratamiento no quedó en Salud: " + (e2?.message || ""));
     else await sb.from("treatment_items").insert(t.flatMap(x=>(plan.find(b=>addDays(D, b.off)===x.start_date)?.items || [])
       .map(i=>({ treatment_id:x.id, supply_code:i.code, dose:i.dose, unit:i.unit, route:i.route, every_hours:24, days:1 }))));
+  }
+  // DIB puesto en el chequeo (EXREP o qué hacer con la vacía): descuenta 1 DIB del inventario (Juan 02/12/2026)
+  if ([...(r.sel || []), ...(r.fol || [])].some(x=>String(x).toUpperCase()==="DIB") && hsCatGet().supplies.some(m=>m.code==="DIB")){
+    const { data:t, error:e6 } = await sb.from("treatments_cow").insert({ client_id:uid(), farm_id:farm, cow_id:id, start_date:D, diagnosis:`Chequeo ${r.cat || ""} · DIB`,
+      protocol:"Chequeo · DIB", prescribed_by: isAdmin ? "Juan (veterinario)" : "Chequeo", notes:"DIB" }).select("id");
+    if (e6 || !t?.length) toast(`Los resultados subieron, pero el DIB de la ${id} no se descontó: ${e6?.message || ""}`);
+    else await sb.from("treatment_items").insert({ treatment_id:t[0].id, supply_code:"DIB", dose:1, unit:"unidad", route:"Intravaginal", every_hours:24, days:1 });
   }
   if (r.lacto){
     const { error:e5 } = await sb.from("cow_plans").insert({ cow_id:id, farm_id:farm, plan_type:"otro", due_date:r.lacto.date || D, note:`Lactoinducción · Chequeo ${fmt(D)}` });
