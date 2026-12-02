@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612012002"></script>
-<script src="clientes.js?v=202612012002"></script>
+<script src="config.js?v=202612012018"></script>
+<script src="clientes.js?v=202612012018"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -4096,7 +4096,9 @@ async function renderProduccion(box){
 // leche total de cada finca en los últimos 30 días con datos (sin importar los filtros de abajo) · desplegable
 function prWeekTable(){
   if (!prRows?.length) return "";
-  const last = prRows[prRows.length - 1].rec_date, first = addDays(last, -29), FS = [[1,"El Recodo"],[7,"La Isla"]];
+  // fincas: las que tienen leche diaria (en Mykau Clientes, las del cliente; Juan 01/12/2026)
+  const fIds = [...new Set(prRows.map(r=>r.farm_id))].sort((x, y)=>x - y);
+  const last = prRows[prRows.length - 1].rec_date, first = addDays(last, -29), FS = fIds.map(f=>[f, farmName(f)]);
   const tot = {}; prRows.forEach(r=>{ if (r.rec_date >= first){ const k = r.rec_date + "|" + r.farm_id; tot[k] = (tot[k]||0) + (+r.total_l||0); } });
   const ds = []; for (let d = last; d >= first; d = addDays(d, -1)) ds.push(d);
   const cell = (d, f) => tot[d + "|" + f], sum = (f, xs = ds) => xs.reduce((a,d)=>a + (cell(d, f)||0), 0);
@@ -4167,7 +4169,7 @@ function prDraw(){
   // acumulado del año mes a mes, en barras como en el Programa de Seguimiento (Juan 30/11/2026)
   const accM = Object.fromEntries(years.map(y=>{ let a = 0; return [y, MES.map((m, i)=>{ const mm = y + "-" + String(i + 1).padStart(2, "0");
     const ds = Object.values(byDay).filter(v=>v.d.startsWith(mm)); if (!ds.length) return null; a += ds.reduce((t, x)=>t + (x.L || 0), 0); return a; })]; }));
-  const dest = [["Tanque", cur.tank, "--c1"], ["Terneras", cur.calves, "--c3"], ["Personal", cur.staff, "--c4"], ["Antibiótico (se bota)", cur.abx, "--s4"]];
+  const dest = [["Tanque", cur.tank, "--c1"], ["Terneras", cur.calves, "--c3"], ["Personal", cur.staff, "--c4"], ["Antibiótico", cur.abx, "--s4"]];
   $("prOut").innerHTML = prWeekTable() + (cur.n ? `
     <div class="rpk" style="margin-bottom:14px">
       ${kpi(n0(cur.L) + " L", s.per==="dia" ? "leche producida" : `leche producida (${cur.n} d)`, s.per==="dia" ? prDelta(cur.L, prev.L, pw) : "")}
