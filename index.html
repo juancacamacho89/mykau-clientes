@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612021647"></script>
-<script src="clientes.js?v=202612021647"></script>
+<script src="config.js?v=202612021801"></script>
+<script src="clientes.js?v=202612021801"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -166,6 +166,8 @@ svg text{fill:var(--muted);font-size:11px}
 .ckpen{font-weight:800;margin:14px 0 2px;font-size:15px}
 .ckdisp{font-size:40px;font-weight:800;text-align:center;letter-spacing:2px;padding:6px;border-bottom:2px solid var(--line);min-height:62px}
 .cksug{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0;min-height:42px}
+.idrow{display:flex;gap:6px;align-items:stretch}.idrow input{flex:1;min-width:0}
+.kbabc{flex:0 0 auto;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:0 12px;font-weight:800;font-size:14px;cursor:pointer}
 .cksug button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:8px 12px;font-size:16px;cursor:pointer}
 .ckpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .ckpad button{font-size:30px;font-weight:700;padding:14px 0;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
@@ -384,7 +386,6 @@ details.lac td{padding:6px 8px}
       <div id="homeTx"></div>
       <div id="homePush"></div>
       <div id="homeAbx"></div>
-      <form class="homesearch" id="homeSearch" data-perm="vacas_ver"><span>🔍</span><input id="hq" type="search" placeholder="Buscar vaca" autocomplete="off" autocapitalize="characters"></form>
     </section>
 
     <!-- ═══ VACAS ═══ -->
@@ -711,6 +712,28 @@ const sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
 const $ = id => document.getElementById(id);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const COLORS = ["--s0","--s1","--s2","--s3","--s4","--s5"].map(css);
+// buscar por número con teclado numérico (Juan 02/12/2026): "271" encuentra 271, 2710, FN271, 1271…
+// 0 = igual · 1 = empieza · 2 = la parte numérica empieza · 3 = lo contiene · -1 = no
+const idNorm = v => String(v ?? "").toUpperCase().replace(/[\s\-_.]/g, "");
+function idRank(id, q){
+  const a = idNorm(id), b = idNorm(q); if (!b) return -1;
+  const a0 = a.replace(/^0+/, ""), b0 = b.replace(/^0+/, "") || b, dg = a.replace(/\D/g, "").replace(/^0+/, "");
+  if (a===b || a0===b0 || (/^\d+$/.test(b) && dg===b0)) return 0;
+  if (a.startsWith(b) || a0.startsWith(b0)) return 1;
+  if (/^\d+$/.test(b) && dg.startsWith(b0)) return 2;
+  return a.includes(b) ? 3 : -1;
+}
+// teclado de los campos de número: 123 o ABC (se recuerda en el celular)
+const kbMode = () => localStorage.getItem("kbAbc")==="1" ? "text" : "numeric";
+const kbBtn = id => `<button type="button" class="kbabc" data-kbfor="${id}">${kbMode()==="text" ? "123" : "ABC"}</button>`;
+document.addEventListener("mousedown", e=>{ if (e.target.closest("[data-kbfor]")) e.preventDefault(); });
+document.addEventListener("click", e=>{
+  const b = e.target.closest("[data-kbfor]"); if (!b) return; e.preventDefault();
+  const abc = kbMode()!=="text"; localStorage.setItem("kbAbc", abc ? "1" : "0");
+  document.querySelectorAll("[data-kbfor]").forEach(x=>x.textContent = abc ? "123" : "ABC");
+  const el = document.getElementById(b.dataset.kbfor); if (!el) return;
+  el.inputMode = abc ? "text" : "numeric"; el.blur(); setTimeout(()=>{ el.focus(); const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(_){ } }, 40);
+});
 const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = d => { if (!d) return "—"; const [y,m,dd]=String(d).slice(0,10).split("-"); return `${dd}/${m}/${y.slice(2)}`; };
 const days = (a,b) => Math.round((new Date(b)-new Date(a))/864e5);
@@ -1465,9 +1488,18 @@ document.addEventListener("click", e=>{
   if (navStack.length > 1) history.back(); else location.hash = "";
   window.scrollTo({top:0});
 });
-document.addEventListener("click", e=>{ if (e.target.closest("#bnav a")) window.scrollTo({top:0}); });
-$("homeSearch").addEventListener("submit", e=>{ e.preventDefault(); const v = $("hq").value.trim().toUpperCase();
-  if (v){ $("hq").value = ""; $("hq").blur(); $("cq").value = v; openCow(v); } });
+document.addEventListener("click", e=>{
+  const a = e.target.closest("#bnav a"); if (!a) return;
+  e.preventDefault(); window.scrollTo({top:0});
+  const to = a.getAttribute("href") || "#";
+  if (a.dataset.bnav==="vaca"){
+    cowSeq++; currentCow = null; clearTimeout(cowTimer); $("cow").innerHTML = ""; $("cq").value = ""; cqShow(false);
+    if (location.hash!=="#vacas") location.hash = "vacas"; else route();
+    setTimeout(()=>$("cq").focus(), 50); return;
+  }
+  if ((location.hash || "#")===to || (to==="#" && !location.hash)) route(); else location.hash = to.slice(1);
+});
+
 // orden de los íconos: el que cada persona escoja (se guarda en el celular); los módulos nuevos van al final
 const homeApps = () => document.querySelector("#tabInicio .apps");
 // orden de entrada de Mykau Clientes (Juan 29/11/2026); los demás módulos siguen después, en su orden de siempre
@@ -7362,7 +7394,7 @@ function gnFilter(){
     if (s.est.includes("desc") && !gnIsDesc(st)) return false;
     if (s.pens.length && !s.pens.includes(r.c.pen)) return false;
     if (s.cls==="REV" ? !r.m?.review : s.cls && r.m?.class_sug!==s.cls) return false;
-    if (q && !q.some(n=>r.c.id===n || r.c.id.replace(/^0+/, "")===n.replace(/^0+/, ""))) return false;
+    if (q && !q.some(n=>idRank(r.c.id, n)===0)) return false;
     return true;
   });
   // inferiores / superiores: el X % más bajo o más alto de "Leche vida vs hato" entre las que quedaron (las que tienen el dato)
@@ -7420,7 +7452,8 @@ function renderGen(){
       ${s.rk?.mode ? `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><input id="gnRkPct" type="number" inputmode="numeric" min="1" max="100" value="${esc(s.rk.pct)}" style="flex:0 0 80px;text-align:center">
         <span class="sub">% ${s.rk.mode==="inf" ? "más bajas" : "más altas"} de las filtradas (solo las que tienen el dato)</span></div>` : ""}
 `}
-      <input id="gnQ" placeholder="🔍 Números de vaca (varios separados por espacio)" value="${esc(s.q)}" inputmode="numeric" autocomplete="off" style="margin-top:8px">
+      <div class="idrow" style="margin-top:8px"><input id="gnQ" placeholder="🔍 Números de vaca (varios separados por espacio)" value="${esc(s.q)}" inputmode="${kbMode()}" autocomplete="off" autocapitalize="characters">${kbBtn("gnQ")}</div>
+      <div class="cksug" id="gnSug" style="justify-content:flex-start;min-height:0">${gnSugHtml()}</div>
     </div>
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -7595,11 +7628,32 @@ function gnRunOpen(rows){
     rq = { type:b.dataset.gnrun, farm:fs[0], pen:"", q:"", sel:new Set(rows.map(r=>r.c.id)), date:today(), d:{} };
     bg.remove(); gnState.sel = new Set(); location.hash = "rapido"; window.scrollTo({ top:0 }); });
 }
+// sugerencias del último número escrito: las vacas que lo contienen (con grupo y estado); se toca y queda escrito completo
+function gnSugHtml(){
+  if (!gnData) return "";
+  const raw = gnState.q || "", last = /[\s,;]$/.test(raw) ? "" : (raw.split(/[\s,;]+/).pop() || "");
+  if (!last) return "";
+  const m = gnData.rows.map(r=>[r, idRank(r.c.id, last)]).filter(x=>x[1] >= 0);
+  if (m.length===1 && m[0][1]===0) return "";   // ya quedó exacto
+  return m.sort((a, b)=>a[1] - b[1] || byNum(a[0].c.id, b[0].c.id)).slice(0, 10)
+    .map(([r])=>`<button data-gnpick="${esc(r.c.id)}"><b>${esc(r.c.id)}</b> <span class="sub">${esc(r.c.pen || "")}${r.c.status ? " · " + esc(r.c.status) : ""}</span></button>`).join("")
+    || `<span class="sub">Ningún animal con ${esc(last)}</span>`;
+}
+function gnQRefresh(){
+  const cols = gnCols().map(gnColDef).filter(Boolean), rows = gnSorted(gnFilter(), cols);
+  $("gnN").textContent = rows.length; $("gnTable").innerHTML = gnTable(rows, cols); $("gnSug").innerHTML = gnSugHtml();
+}
 // buscar números: solo se redibuja la tabla (el teclado no se traba)
 $("gnBody").addEventListener("input", e=>{
   if (e.target.id!=="gnQ") return;
-  gnState.q = e.target.value; const cols = gnCols().map(gnColDef).filter(Boolean), rows = gnSorted(gnFilter(), cols);
-  $("gnN").textContent = rows.length; $("gnTable").innerHTML = gnTable(rows, cols);
+  gnState.q = e.target.value; gnQRefresh();
+});
+$("gnBody").addEventListener("mousedown", e=>{ if (e.target.closest("[data-gnpick]")) e.preventDefault(); });
+$("gnBody").addEventListener("click", e=>{
+  const b = e.target.closest("[data-gnpick]"); if (!b) return;
+  const parts = (gnState.q || "").split(/[\s,;]+/).filter(Boolean); parts.pop(); parts.push(b.dataset.gnpick);
+  gnState.q = parts.join(" ") + " "; const q = $("gnQ"); q.value = gnState.q; gnQRefresh();
+  q.focus(); q.setSelectionRange(q.value.length, q.value.length);
 });
 
 async function initListas(){
@@ -12157,13 +12211,14 @@ function ck305(c, C, D, dryDel){
   };
   return { kg305: Math.round(upTo(305)), lact: dryDel ? Math.round(upTo(dryDel)) : null, dryDel, early: days(C, D) < 60 };
 }
+let ckPadT = 0;
 function ckFind(id){ return ckData.cows.find(x=>x.id===id); }
 function ckRenderPad(){
   const list = ckList(), doneN = list.filter(x=>ckRes[x.c.id]?.res).length;
   if (ckOpen){ $("ckBody").innerHTML = `<div class="card">${ckModeBar(doneN, list.length)}${ckCard(ckOpen, list)}</div>`; return; }
   $("ckBody").innerHTML = `<div class="card">${ckModeBar(doneN, list.length)}
-    <input id="ckQ" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="N° de vaca" value="${esc(ckPad)}" style="font-size:26px;font-weight:800">
-    <div class="sub" style="margin-top:4px">Escribe el número y toca la vaca (Enter abre la primera). Con letras: cambia el teclado del celular.</div>
+    <div class="idrow"><input id="ckQ" inputmode="${kbMode()}" autocomplete="off" autocapitalize="characters" placeholder="N° de vaca" value="${esc(ckPad)}" style="font-size:26px;font-weight:800">${kbBtn("ckQ")}</div>
+    <div class="sub" style="margin-top:4px">Escribe el número (o parte) y toca la vaca; Enter abre la primera. Para letras toca <b>ABC</b>.</div>
     <div class="cksug" id="ckSug">${ckSugHtml(list, doneN)}</div>
     <div class="mkbar" style="position:static"><div>${fmt(ckD())}</div><button class="btn" id="ckUp" style="width:auto">Subir resultados</button></div>
     ${ckRecentHtml()}
@@ -12173,8 +12228,8 @@ function ckRenderPad(){
 // sugerencias del buscador: se redibujan solas (el campo no se toca y el teclado no se traba)
 function ckSugHtml(list, doneN){
   const q = ckPad.toUpperCase(), inList = new Map(list.map(x=>[x.c.id, x.k]));
-  const sug = q ? ckData.cows.filter(c=>c.id.startsWith(q) || c.id.replace(/^0+/, "").startsWith(q))
-      .sort((a,b)=> (b.id===q) - (a.id===q) || (inList.has(b.id) - inList.has(a.id)) || byNum(a.id, b.id)).slice(0, 8) : [];
+  const sug = q ? ckData.cows.map(c=>[c, idRank(c.id, q)]).filter(x=>x[1] >= 0)
+      .sort((a,b)=> a[1] - b[1] || (inList.has(b[0].id) - inList.has(a[0].id)) || byNum(a[0].id, b[0].id)).slice(0, 10).map(x=>x[0]) : [];
   return sug.map(c=>{ const k = inList.get(c.id), r = ckRes[c.id];
       return `<button data-pick="${esc(c.id)}"><b>${esc(c.id)}</b> ${k ? `<span class="ckcat" style="background:${css(CK_COLOR[k.cat]||"--muted")}">${k.cat==="REPETIR"?"REP":esc(ckName(k.cat, ckData?.farm))}</span>` : `<span class="sub">no le toca</span>`} ${ckLcTag(c.id)}${r?.res ? " ✓" : ""}</button>`; }).join("")
     || (q ? `<span class="sub">Ninguna vaca activa con ese número</span>` : `<span class="sub">${list.length - doneN} vacas pendientes en este chequeo</span>`);
@@ -12560,7 +12615,12 @@ $("ckBody").addEventListener("change", e=>{
 $("ckBody").addEventListener("keydown", e=>{ if (e.target.id==="ckQ" && e.key==="Enter"){ e.preventDefault(); const b = $("ckSug").querySelector("[data-pick]"); if (b){ ckOpen = b.dataset.pick; ckRender(); window.scrollTo({ top:0 }); } } });
 $("ckBody").addEventListener("input", e=>{
   if (e.target.id==="ckQ"){ ckPad = e.target.value.toUpperCase().replace(/\s/g, ""); const list = ckList();
-    $("ckSug").innerHTML = ckSugHtml(list, list.filter(x=>ckRes[x.c.id]?.res).length); return; }
+    $("ckSug").innerHTML = ckSugHtml(list, list.filter(x=>ckRes[x.c.id]?.res).length);
+    // si solo queda una vaca y es ese número exacto, se abre sola
+    const all = ckPad ? ckData.cows.filter(c=>idRank(c.id, ckPad) >= 0) : [];
+    clearTimeout(ckPadT); if (all.length===1 && idRank(all[0].id, ckPad)===0){ const id = all[0].id;
+      ckPadT = setTimeout(()=>{ if (!ckOpen && idRank(id, ckPad)===0){ ckOpen = id; ckRender(); window.scrollTo({ top:0 }); } }, 700); }
+    return; }
   const tx = e.target.closest('input[data-cktx][data-k="dose"]');
   if (e.target.matches("input[data-cktx]") && !tx) return;
   if (tx){ const id = tx.closest("[data-ck]")?.dataset.ck || ckOpen; const r = id && (ckRes[id] ||= {});
