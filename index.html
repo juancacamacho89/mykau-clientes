@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612021847"></script>
-<script src="clientes.js?v=202612021847"></script>
+<script src="config.js?v=202612021919"></script>
+<script src="clientes.js?v=202612021919"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -4683,8 +4683,10 @@ async function tnLoad(){
     const w = await psAll(()=>sb.from("cow_events").select("cow_id,event_date,weight_kg").eq("event_type", "weight").gte("event_date", addDays(today(), -1000)).order("event_date"));
     if (!c.error){ jset(`tnCows:${tnFarm}`, c.data); }
     if (!w.error){ const m = {}; w.data.forEach(e=>{ (m[e.cow_id] = m[e.cow_id] || []).push([e.event_date, +e.weight_kg]); }); jset("tnW", m); }
+    const wn = await psAll(()=>sb.from("cow_events").select("cow_id,cows!inner(farm_id)").eq("cows.farm_id", tnFarm).eq("event_type", "weaning"));
+    if (!wn.error) jset(`tnWean:${tnFarm}`, [...new Set((wn.data || []).map(x=>x.cow_id))]);
   }
-  tnCows = jget(`tnCows:${tnFarm}`, []); tnW = jget("tnW", {});
+  tnCows = jget(`tnCows:${tnFarm}`, []); tnW = jget("tnW", {}); tnWean = new Set(jget(`tnWean:${tnFarm}`, []));
 }
 async function tnOpen(){
   const date = $("tnDate").value || today();
@@ -4777,9 +4779,17 @@ function renderWeigh(focus){
     ${rows.length ? `<button class="btn" id="tnUp" style="font-size:18px;padding:14px">Guardar y subir (${rows.filter(r=>!r.sent).length} sin subir)</button>` : ""}`;
   if (focus) $("tnId").focus();   // solo al abrir o al agregar un animal (no al escoger insumo o marcar a quién se aplica)
 }
-// lista de pesados: ordenar, filtrar (grupo, peso, edad) y dividir un lote por peso sin exportar
-let tnView = { ord:"", grp:"", rng:{}, split:"" };
-const TN_ORD = [["","Orden de pesaje"],["kgd","Más pesadas"],["kga","Más livianas"],["age","Mayor edad"],["gdp","Mayor g/día"],["id","N°"]];
+// lista de pesados (Juan 02/12/2026): se ordena tocando el encabezado (N°, Edad, kg, g/día);
+// los filtros son opcionales con "＋ agregar filtro": lactando/destetas, grupo, peso, edad y dividir por peso
+let tnView = { ord:"", dir:-1, grp:"", rng:{}, split:"", st:"", on:[] }, tnWean = new Set();
+const TN_FILT = [["st","🍼 Lactando o destetas"],["grp","Grupo"],["kg","Peso desde–hasta"],["age","Edad desde–hasta"],["split","Dividir por peso"]];
+// lactando = sin destete registrado y con 120 días o menos de nacida; destetas = las demás terneras y novillas
+const tnSt = (r, date) => !r.cow || !tnYoung(r.cow) ? "" : !tnWean.has(r.id) && r.cow.birth_date && days(r.cow.birth_date, date) <= WN_MAX ? "lact" : "dest";
+function tnFiltered(d, rows, grp){
+  const v = tnView, age = r => tnAgeM(r.cow, d.date);
+  const inR = (k, val) => { const [lo, hi] = v.rng[k] || []; return (lo==null || lo==="" || (val!=null && val >= +lo)) && (hi==null || hi==="" || (val!=null && val <= +hi)); };
+  return rows.filter(r=>(!v.grp || grp(r)===v.grp) && (!v.st || tnSt(r, d.date)===v.st) && inR("kg", r.kg) && inR("age", age(r)));
+}
 function tnRowHtml(d, r, bad, showPen){
   return `<tr style="${bad(r) ? "background:#e3b32222" : ""}">
           ${d.app?.kind ? `<td><input type="checkbox" data-tnchk="${r.i}" ${r.noApp ? "" : "checked"} ${r.tx ? "disabled" : ""} style="width:22px;height:22px"></td>` : ""}
@@ -4795,24 +4805,31 @@ function tnListHtml(d, rows, bad, grp, lotNames){
   if (!rows.length) return `<div class="empty">Escribe el número y el peso, y toca ＋</div>`;
   const v = tnView, age = r => tnAgeM(r.cow, d.date);
   if (v.grp && !lotNames.includes(v.grp)) v.grp = "";
-  const inR = (k, val) => { const [lo, hi] = v.rng[k] || []; return (lo==null || lo==="" || (val!=null && val >= +lo)) && (hi==null || hi==="" || (val!=null && val <= +hi)); };
-  const list = rows.filter(r=>(!v.grp || grp(r)===v.grp) && inR("kg", r.kg) && inR("age", age(r)));
-  const n = Math.max(0, Math.round(+v.split || 0)), ord = n ? "kgd" : v.ord;
-  const cmp = { kgd:(a, b)=>b.kg - a.kg, kga:(a, b)=>a.kg - b.kg, age:(a, b)=>(age(b) ?? -1) - (age(a) ?? -1),
-    gdp:(a, b)=>(b.pv?.gdp ?? -1e9) - (a.pv?.gdp ?? -1e9), id:(a, b)=>byNum(a.id, b.id) }[ord];
-  const nFilt = !!v.grp + Object.values(v.rng).filter(x=>(x || []).some(y=>y!=null && y!=="")).length + !!n;
-  const chips = (opts, cur, attr) => `<div class="ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${opts.map(([k, t])=>`<button class="${cur===k ? "on" : ""}" ${attr}="${esc(k)}">${t}</button>`).join("")}</div></div>`;
-  const num = (k, i, ph) => `<input type="number" inputmode="decimal" placeholder="${ph}" data-tnr="${k}|${i}" value="${esc((v.rng[k] || [])[i] ?? "")}" style="min-width:0;padding:8px">`;
+  const list = tnFiltered(d, rows, grp);
+  const n = Math.max(0, Math.round(+v.split || 0)), ord = n ? "kg" : v.ord, dir = n ? -1 : v.dir;
+  const key = { kg:r=>r.kg, age:r=>age(r), gdp:r=>r.pv?.gdp }[ord];
+  const cmp = ord==="id" ? (a, b)=>dir * byNum(a.id, b.id)
+    : (a, b)=>{ const x = key(a), y = key(b); return x==null && y==null ? 0 : x==null ? 1 : y==null ? -1 : dir * (x - y); };
+  const nFilt = !!v.grp + !!v.st + Object.values(v.rng).filter(x=>(x || []).some(y=>y!=null && y!=="")).length + !!n;
+  const num = (k, i, ph) => `<input type="number" inputmode="decimal" placeholder="${ph}" data-tnr="${k}|${i}" value="${esc((v.rng[k] || [])[i] ?? "")}" style="flex:1;min-width:0;padding:8px">`;
   const stat = a => { if (!a.length) return "0"; const k = a.map(r=>r.kg); return `<b>${a.length}</b> · ${Math.min(...k)}–${Math.max(...k)} kg · prom <b>${Math.round(k.reduce((x, y)=>x + y, 0)/k.length)}</b> kg`; };
-  const head = `<table style="font-size:14px"><tr>${d.app?.kind ? `<th>💉</th>` : ""}<th>N°</th><th>Edad</th><th>kg</th><th>Antes</th><th>g/día</th><th></th></tr>`;
-  const tools = rows.length > 1 ? `<div style="margin:6px 0 10px">
-      <div class="sub">Ordenar</div>${chips(TN_ORD, ord, "data-tnord")}
-      ${lotNames.length > 1 ? `<div class="sub" style="margin-top:6px">Grupo</div>${chips([["", "Todos"], ...lotNames.map(l=>[l, `${esc(l)} (${rows.filter(r=>grp(r)===l).length})`])], v.grp, "data-tngrp")}` : ""}
-      <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 8px;align-items:center;margin-top:8px">
-        <span class="sub">Peso (kg)</span>${num("kg", 0, "desde")}${num("kg", 1, "hasta")}
-        <span class="sub">Edad (meses)</span>${num("age", 0, "desde")}${num("age", 1, "hasta")}
-        <span class="sub">Dividir</span><input type="number" inputmode="numeric" placeholder="las N más pesadas" data-tnsplit value="${esc(v.split ?? "")}" style="min-width:0;padding:8px;grid-column:span 2"></div>
-      <div class="sub" style="margin-top:6px">${nFilt ? `<b>${list.length}</b> de ${rows.length} animales · <button class="lnk" id="tnClear">quitar filtros</button> · ` : ""}<button class="lnk" data-tncopy="all">📋 copiar números (${list.length})</button></div></div>` : "";
+  // encabezados que ordenan: toca una vez (▼ mayor primero; N° ▲), otra vez al revés
+  const th = (k, t) => `<th><button class="lnk" data-tnsort="${k}" style="font-weight:800;color:${ord===k ? "var(--accent)" : "inherit"};text-decoration:none;white-space:nowrap">${t}${ord===k ? (dir > 0 ? " ▲" : " ▼") : " ↕"}</button></th>`;
+  const head = `<table style="font-size:14px"><tr>${d.app?.kind ? `<th>💉</th>` : ""}${th("id", "N°")}${th("age", "Edad")}${th("kg", "kg")}<th>Antes</th>${th("gdp", "g/día")}<th></th></tr>`;
+  const nSt = k => rows.filter(r=>tnSt(r, d.date)===k).length;
+  const fRow = (k, t, body) => `<div class="row" style="gap:8px;align-items:center;margin-top:6px"><span class="sub" style="flex:0 0 74px;font-weight:700">${t}</span><div style="flex:1;min-width:0;display:flex;gap:6px;align-items:center">${body}</div><button class="del" data-tnoff="${k}" title="quitar filtro">✕</button></div>`;
+  const F = {
+    st:()=>fRow("st", "Estado", `<div class="ckpan" style="padding:0;flex:1;min-width:0"><div class="chips sm" style="margin:0">${[["lact", `🍼 Lactando (${nSt("lact")})`], ["dest", `Destetas (${nSt("dest")})`]].map(([k, t])=>`<button class="${v.st===k ? "on" : ""}" data-tnst="${k}">${t}</button>`).join("")}</div></div>`),
+    grp:()=>fRow("grp", "Grupo", `<select data-tngsel style="flex:1;min-width:0;padding:8px"><option value="">Todos</option>${lotNames.map(l=>`<option value="${esc(l)}" ${v.grp===l ? "selected" : ""}>${esc(l)} (${rows.filter(r=>grp(r)===l).length})</option>`).join("")}</select>`),
+    kg:()=>fRow("kg", "Peso (kg)", num("kg", 0, "desde") + num("kg", 1, "hasta")),
+    age:()=>fRow("age", "Edad (m)", num("age", 0, "desde") + num("age", 1, "hasta")),
+    split:()=>fRow("split", "Dividir", `<input type="number" inputmode="numeric" placeholder="las N más pesadas" data-tnsplit value="${esc(v.split ?? "")}" style="flex:1;min-width:0;padding:8px">`) };
+  v.on = v.on.filter(k=>k!=="grp" || lotNames.length > 1);
+  const avail = TN_FILT.filter(([k])=>!v.on.includes(k) && (k!=="grp" || lotNames.length > 1));
+  const tools = rows.length > 1 ? `<div style="margin:6px 0 10px">${v.on.map(k=>F[k]()).join("")}
+      ${avail.length ? `<select data-tnadd style="margin-top:8px;padding:8px;width:auto;max-width:100%"><option value="">＋ agregar filtro</option>${avail.map(([k, t])=>`<option value="${k}">${t}</option>`).join("")}</select>` : ""}
+      <div class="sub" style="margin-top:6px">${nFilt ? `<b>${list.length}</b> de ${rows.length} animales · <button class="lnk" id="tnClear">quitar filtros</button> · ` : ""}${v.ord && !n ? `<button class="lnk" data-tnsort="">↺ orden de pesaje</button> · ` : ""}<button class="lnk" data-tncopy="all">📋 copiar números (${list.length})</button></div>
+      ${!v.ord && !n ? `<div class="sub" style="margin-top:2px">Toca N°, Edad, kg o g/día para ordenar.</div>` : ""}</div>` : "";
   if (!list.length) return tools + `<div class="empty">Ningún animal con estos filtros</div>`;
   // orden de pesaje: por grupo, el último pesado arriba (como siempre)
   if (!ord) return tools + lotNames.filter(l=>list.some(r=>grp(r)===l)).map(l=>`<div class="ckpen">${esc(l)} <span class="sub">(${list.filter(r=>grp(r)===l).length})</span></div>
@@ -4829,9 +4846,8 @@ function tnListHtml(d, rows, bad, grp, lotNames){
 // números de la lista que se ve (todos, las pesadas o las livianas), para pegar en Ingreso rápido o WhatsApp
 function tnShownIds(which){
   const d = tnDraft, v = tnView, rows = d.rows.map((r, i)=>({ ...r, i, pv:tnPrev(r.id, d.date, r.kg), cow:tnCow(r.id) }));
-  const grp = r => r.cow?.pen || "Sin grupo", age = r => tnAgeM(r.cow, d.date);
-  const inR = (k, val) => { const [lo, hi] = v.rng[k] || []; return (lo==null || lo==="" || (val!=null && val >= +lo)) && (hi==null || hi==="" || (val!=null && val <= +hi)); };
-  const list = rows.filter(r=>(!v.grp || grp(r)===v.grp) && inR("kg", r.kg) && inR("age", age(r)));
+  const grp = r => r.cow?.pen || "Sin grupo";
+  const list = tnFiltered(d, rows, grp);
   const n = Math.max(0, Math.round(+v.split || 0));
   if (which==="all" && !n) return list.map(r=>r.id).sort(byNum);
   const sorted = list.slice().sort((a, b)=>b.kg - a.kg || byNum(a.id, b.id));
@@ -4887,6 +4903,8 @@ $("tnBody").addEventListener("change", e=>{
   const rr = e.target.closest("[data-tnr]");
   if (rr){ const [k, i] = rr.dataset.tnr.split("|"); (tnView.rng[k] ||= [null, null])[+i] = rr.value==="" ? null : +rr.value; renderWeigh(); return; }
   if (e.target.matches("[data-tnsplit]")){ tnView.split = e.target.value; renderWeigh(); return; }
+  if (e.target.matches("[data-tnadd]")){ const k = e.target.value; if (k && !tnView.on.includes(k)) tnView.on.push(k); renderWeigh(); return; }
+  if (e.target.matches("[data-tngsel]")){ tnView.grp = e.target.value; renderWeigh(); return; }
   const ck = e.target.closest("[data-tnchk]");
   if (ck){ tnDraft.rows[+ck.dataset.tnchk].noApp = !ck.checked; tnSave(); renderWeigh(); return; }
   const el = e.target.closest("[data-tni]"); if (!el || !tnDraft.app) return;
@@ -4902,9 +4920,15 @@ $("tnBody").addEventListener("keydown", e=>{
 $("tnBody").addEventListener("click", async e=>{
   const t = e.target;
   if (t.id==="tnAdd") return tnAdd();
-  const od = t.closest("[data-tnord]"); if (od){ tnView.ord = od.dataset.tnord; if (tnView.ord!=="kgd") tnView.split = ""; renderWeigh(); return; }
-  const gp = t.closest("[data-tngrp]"); if (gp){ tnView.grp = gp.dataset.tngrp; renderWeigh(); return; }
-  if (t.id==="tnClear"){ tnView = { ord:tnView.ord, grp:"", rng:{}, split:"" }; renderWeigh(); return; }
+  const od = t.closest("[data-tnsort]"); if (od){ const k = od.dataset.tnsort, v = tnView;
+    if (v.split){ v.split = ""; v.ord = ""; }   // al ordenar a mano se deja de dividir
+    if (!k) v.ord = ""; else if (v.ord===k) v.dir = -v.dir; else { v.ord = k; v.dir = k==="id" ? 1 : -1; }
+    renderWeigh(); return; }
+  const st = t.closest("[data-tnst]"); if (st){ tnView.st = tnView.st===st.dataset.tnst ? "" : st.dataset.tnst; renderWeigh(); return; }
+  const off = t.closest("[data-tnoff]"); if (off){ const k = off.dataset.tnoff, v = tnView; v.on = v.on.filter(x=>x!==k);
+    if (k==="st") v.st = ""; else if (k==="grp") v.grp = ""; else if (k==="split") v.split = ""; else delete v.rng[k];
+    renderWeigh(); return; }
+  if (t.id==="tnClear"){ tnView = { ...tnView, grp:"", rng:{}, split:"", st:"", on:[] }; renderWeigh(); return; }
   const cp = t.closest("[data-tncopy]"); if (cp){ const ids = tnShownIds(cp.dataset.tncopy);
     try{ await navigator.clipboard.writeText(ids.join(" ")); toast(`${ids.length} números copiados (se pueden pegar en Ingreso rápido)`); }
     catch(err){ prompt("Copia los números:", ids.join(" ")); } return; }
@@ -11014,6 +11038,7 @@ $("ivBody").addEventListener("input", e=>{ const t = e.target; if (t.dataset?.iv
   const n = Object.entries(ivCnt.b).filter(([k, v])=>String(v).trim()!=="" && ivSup(k)?.category===ivCnt.cat).length, b = $("ivCSaveAll");
   if (b){ b.disabled = !n; b.textContent = `💾 Guardar conteo${n ? ` · ${n} producto${n===1 ? "" : "s"}` : ""}`; }
 });
+$("ivBody").addEventListener("change", e=>{ if (!e.target.matches("[data-ivcsel]")) return; ivCnt.cat = e.target.value; ivCnt.b = {}; renderInv(); });
 $("ivBody").addEventListener("click", e=>{
   const k = e.target.closest("[data-ivccat]");
   if (k){ ivCnt.cat = k.dataset.ivccat; ivCnt.b = {}; renderInv(); return; }
@@ -11022,8 +11047,8 @@ $("ivBody").addEventListener("click", e=>{
 function ivCountHtml(){
   const c = ivCnt, sp = ivSup(c.code), p = ivPres(sp)[0];
   c.b ||= {};
-  const catChips = c.mode==="conteo" ? `<div class="sub" style="margin-top:8px;font-weight:700">¿Qué vas a contar?</div>
-    <div class="ckpan" style="padding:0"><div class="chips sm" style="margin-top:4px"><button class="${!c.cat ? "on" : ""}" data-ivccat="">Un producto</button>${ivCntCats().map(x=>`<button class="${c.cat===x ? "on" : ""}" data-ivccat="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>` : "";
+  const catChips = c.mode==="conteo" ? `<label style="margin-top:8px">¿Qué vas a contar?</label>
+    <select data-ivcsel style="font-size:16px;font-weight:700"><option value="">Un producto</option>${ivCntCats().map(x=>`<option value="${esc(x)}" ${c.cat===x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : "";
   if (c.mode==="conteo" && c.cat) return `<div class="card sheet hsform" style="max-height:none;margin-bottom:10px"><b>Conteo físico · ${esc(farmLabel(ivFarms.find(f=>f.id===ivState.farm) || {}))}</b>
     ${seg("ivCM", [["conteo","🔢 Conteo"],["salida","📤 Salida"]], c.mode)}${catChips}</div>${ivCountCatHtml()}`;
   return `<div class="card sheet hsform" style="max-height:none"><b>${c.mode==="conteo" ? "Conteo físico" : "Salida manual"} · ${esc(farmLabel(ivFarms.find(f=>f.id===ivState.farm) || {}))}</b>
