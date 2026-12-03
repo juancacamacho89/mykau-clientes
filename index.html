@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612021919"></script>
-<script src="clientes.js?v=202612021919"></script>
+<script src="config.js?v=202612021930"></script>
+<script src="clientes.js?v=202612021930"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -296,6 +296,13 @@ details.lac td{padding:6px 8px}
 .dzstats div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .dzstats span{display:block;font-size:12px;color:var(--muted)}
 .dzstats b{font-size:21px;font-variant-numeric:tabular-nums}
+.dzstats .dzin{width:100%;min-width:0;padding:4px 6px;margin-top:2px;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--card)}
+.dzdd{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.dzddbtn{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;background:none;border:0;color:var(--ink);font-size:16px;font-weight:700;text-align:left;cursor:pointer}
+.dzdd.open .dzddbtn{border-bottom:1px solid var(--line)}
+.dzddpan{padding:8px 12px 12px;max-height:60vh;overflow:auto}
+.dzddit{display:flex;gap:10px;align-items:center;padding:9px 2px;margin:0;font-weight:400;font-size:15px;border-bottom:1px solid var(--line)}
+.dzddit input{width:20px;height:20px;flex:none;margin:0}
 .dzprod{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px}
 .dzprod .hd{display:flex;gap:10px;align-items:center}
 .dznode{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;border:2px solid var(--accent);color:var(--accent)}
@@ -2825,7 +2832,10 @@ async function psDoseRender(head){
     psDz.pads = []; psDz.prods = []; await psDoseLoad();
   }
   const sub = psDz.sub ||= "lote";
-  const cfg = psDz.cfg || { tank_l:600, tank_fg:3 }, haTank = cfg.tank_fg*PS_FG, lHa = cfg.tank_l/haTank, can = psDoseCan();
+  const cfg = psDz.cfg || { tank_l:600, tank_fg:3 }, can = psDoseCan();
+  // agua por ha: la de la fumigadora, o la que se escriba hoy (entonces la fumigadora rinde otra área)
+  const lHa = psDz.lHaOv > 0 ? psDz.lHaOv : cfg.tank_l/(cfg.tank_fg*PS_FG), haTank = cfg.tank_l/lHa;
+  const au = psDz.au ||= jget("dzAU", "fg"), auF = au==="fg" ? PS_FG : 1, auTxt = au==="fg" ? "fanegadas" : "hectáreas", auS = au==="fg" ? "fg" : "ha";
   const doses = psDz.doses || [], byId = Object.fromEntries(doses.map(d=>[d.id, d]));
   psDz.prods = psDz.prods.filter(i=>byId[i]);
   const vOf = d => d.dose!=null ? +d.dose : (psDz.vars[d.id]!=null && psDz.vars[d.id]!=="" ? +String(psDz.vars[d.id]).replace(",", ".") : null);
@@ -2834,7 +2844,9 @@ async function psDoseRender(head){
   const all = psList.filter(p=>p.active && !p.merged_into), predios = [...new Set(all.map(p=>p.predio))].sort();
   if (!psDz.predio || !predios.includes(psDz.predio)) psDz.predio = predios[0] || "";
   const pads = psDz.pads.map(id=>all.find(p=>p.id===id)).filter(Boolean);
-  const haOf = p => (+p.area_m2 || 0)/1e4, ha = pads.reduce((a, p)=>a + haOf(p), 0), noArea = pads.filter(p=>!p.area_m2);
+  const haOf = p => (+p.area_m2 || 0)/1e4, haPads = pads.reduce((a, p)=>a + haOf(p), 0), noArea = pads.filter(p=>!p.area_m2);
+  const ha = psDz.haOv > 0 ? psDz.haOv : haPads;   // el área se puede cambiar a mano
+  psDz.haEff = ha; psDz.lHaEff = lHa;
   const sel = psDz.prods.map(i=>byId[i]), tank = sel.filter(psInTank), water = ha*lHa;
   const tanks = water/cfg.tank_l, full = Math.floor(tanks + 1e-9), rest = tanks - full;
   // fumigadoras de esta aplicación: las llenas y la última (litros de cada una)
@@ -2844,19 +2856,19 @@ async function psDoseRender(head){
   const perTank = (d, f) => psQtyTxt(d, psQty(d, vOf(d), haTank*f, cfg.tank_l*f));
   const plan = mixes.length ? `${full ? `${full} de ${psNf(cfg.tank_l, 0)} L` : ""}${rest > 0.05 ? `${full ? " + " : ""}1 de ${psNf(rest*cfg.tank_l, 0)} L` : ""}` : "—";
   // los pasos marcados se borran si cambian los productos, los potreros o la fumigadora
-  const sig = JSON.stringify([psDz.prods, psDz.pads, psDz.vars, cfg.tank_l, cfg.tank_fg]);
+  const sig = JSON.stringify([psDz.prods, psDz.pads, psDz.vars, cfg.tank_l, cfg.tank_fg, psDz.haOv, psDz.lHaOv]);
   if (psDz.doneSig!==sig){ psDz.doneSig = sig; psDz.done = {}; psDz.mixIdx = 0; }
   if ((psDz.mixIdx || 0) >= mixes.length) psDz.mixIdx = Math.max(0, mixes.length - 1);
   psDz.nMix = mixes.length;
   const tabs = `<div class="dztabs">${DZ_TABS.map(([k, t, ic])=>`<button class="${sub===k ? "on" : ""}" data-dzsub="${k}"><svg viewBox="0 0 24 24">${ic}</svg>${t}</button>`).join("")}</div>`;
   const err = psDz.err ? `<div class="warn" style="margin-bottom:10px">${esc(psDz.err)}</div>` : "";
-  const regBtn = psCanLabor() && pads.length && sel.length ? `<button class="btn" data-dzreg="1" style="margin-top:12px">🧪 Registrar la labor con estas cantidades</button>` : "";
+  const regBtn = psCanLabor() && pads.length && sel.length && ha ? `<button class="btn" data-dzreg="1" style="margin-top:12px">🧪 Registrar la labor con estas cantidades</button>` : "";
 
   if (sub==="mezclar"){
     let body;
-    if (!pads.length || !sel.length) body = `<div class="empty">Escoge los productos y los potreros en la pestaña <b>Lote</b>.</div>`;
+    if (!ha || !sel.length) body = `<div class="empty">Escoge los productos y los potreros (o escribe el área) en la pestaña <b>Lote</b>.</div>`;
     else if (!tank.length) body = `<div class="empty">Ninguno de los productos va en la fumigadora (semillas o abonos al voleo).</div>`;
-    else if (!mixes.length) body = `<div class="empty">Los potreros escogidos no tienen área.</div>`;
+    else if (!mixes.length) body = `<div class="empty">Falta el área.</div>`;
     else {
       const i = psDz.mixIdx || 0, L = mixes[i], f = L/cfg.tank_l, dn = (psDz.done ||= {})[i] ||= {};
       const st = [{ k:"agua", what:"Agua inicial", how:"Llenar 1/2 o 2/3 y prender la agitación", a:`${psNf(L*2/3, 0)} L` },
@@ -2924,8 +2936,13 @@ async function psDoseRender(head){
       ${h ? `<div class="sub">${sel.filter(d=>vOf(d)!=null).map(d=>`${esc(psDName(d))} ${psQtyTxt(d, psQty(d, vOf(d), h, h*lHa))}`).join(" · ")}</div>` : ""}</div>`; }).join("")}</details>` : "";
   $("psBody").innerHTML = head + err + `<div class="card">${tabs}
       <div class="dzlbl" style="margin-top:4px">Datos de la aplicación</div>
-      <div class="dzstats"><div><span>Hectáreas</span><b>${pads.length ? psNf(ha, 2) : "—"}</b></div><div><span>Agua L/ha</span><b>${psNf(lHa, 0)}</b></div><div><span>Fumigadora L</span><b>${psNf(cfg.tank_l, 0)}</b></div></div>
-      <div class="sub" style="margin-top:6px">La fumigadora de ${psNf(cfg.tank_l, 0)} L rinde ${psNf(cfg.tank_fg, 1)} fanegadas (${psNf(haTank, 2)} ha) · ${psNf(lHa*PS_FG, 0)} L por fanegada.</div>
+      <div class="row" style="gap:8px;align-items:center;margin-bottom:6px"><span class="sub" style="flex:1">Unidad de área</span>
+        <select data-dzau style="flex:0 0 auto;width:auto;padding:6px 8px">${[["fg","Fanegadas"],["ha","Hectáreas"]].map(([v, t])=>`<option value="${v}" ${au===v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div class="dzstats"><div><span>Área (${auTxt})</span><input data-dzarea inputmode="decimal" value="${ha ? +(ha/auF).toFixed(2) : ""}" placeholder="—" class="dzin">${psDz.haOv > 0 && pads.length ? `<button class="lnk" data-dzareax="1" style="font-size:11px">↺ ${psNf(haPads/auF, 2)} de los potreros</button>` : ""}</div>
+        <div><span>Agua L/${auS}</span><input data-dzwater inputmode="decimal" value="${Math.round(lHa*auF)}" class="dzin">${psDz.lHaOv > 0 ? `<button class="lnk" data-dzwaterx="1" style="font-size:11px">↺ ${psNf(cfg.tank_l/cfg.tank_fg/(au==="fg" ? 1 : PS_FG), 0)} de la fumigadora</button>` : ""}</div>
+        <div><span>Fumigadora L</span><b>${psNf(cfg.tank_l, 0)}</b></div></div>
+      <div class="sub" style="margin-top:6px">${psDz.lHaOv > 0 ? `Con ${psNf(lHa*auF, 0)} L por ${au==="fg" ? "fanegada" : "hectárea"} la fumigadora de ${psNf(cfg.tank_l, 0)} L alcanza para ${psNf(haTank/auF, 2)} ${auTxt}.`
+        : `La fumigadora de ${psNf(cfg.tank_l, 0)} L rinde ${psNf(cfg.tank_fg, 1)} fanegadas (${psNf(cfg.tank_fg*PS_FG, 2)} ha).`} Puedes cambiar el área y el agua de hoy.</div>
       ${can ? `<details style="margin-top:4px"><summary class="lnk" style="font-size:13px">Cambiar la fumigadora</summary><div class="row" style="gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap"><input id="dzTankL" inputmode="decimal" value="${esc(cfg.tank_l)}" style="flex:0 0 80px"><span class="sub">L rinden</span>
         <input id="dzTankFg" inputmode="decimal" value="${esc(cfg.tank_fg)}" style="flex:0 0 70px"><span class="sub">fanegadas</span><button class="btn ghost" data-dzcfg="1" style="width:auto">Guardar</button></div></details>` : ""}
       <div class="dzlbl">Potreros</div>
@@ -2937,9 +2954,12 @@ async function psDoseRender(head){
       <div class="dzlbl">Productos</div>
       ${cards || `<div class="empty" style="margin-bottom:6px">Toca los productos de la mezcla.</div>`}
       ${pend.length ? `<div class="sub" style="color:var(--s3);margin-top:6px">⚠️ Dosis por confirmar: ${pend.map(d=>esc(psDName(d))).join(", ")}</div>` : ""}
-      <details ${sel.length ? "" : "open"} style="margin-top:10px"><summary class="lnk">＋ Agregar productos</summary>
-      ${types.map(t=>`<div class="sub" style="margin-top:6px;font-weight:700">${esc(t)}</div><div class="ckpan" style="padding:0"><div class="chips sm" style="margin-top:2px">${doses.filter(d=>typeOf(d)===t).sort((a, b)=>psDName(a).localeCompare(psDName(b))).map(chip).join("")}</div></div>`).join("")
-        || `<div class="sub">Todavía no hay dosis estándar: agrégalas en la pestaña Productos.</div>`}</details>
+      <div class="dzdd${psDz.ddOpen ? " open" : ""}"><button class="dzddbtn" data-dzdd="1"><span>${sel.length ? `${sel.length} producto${sel.length===1 ? "" : "s"} escogido${sel.length===1 ? "" : "s"}` : "Escoge los productos"}</span><b>${psDz.ddOpen ? "▴" : "▾"}</b></button>
+        ${psDz.ddOpen ? `<div class="dzddpan"><input data-dzq placeholder="🔍 buscar" value="${esc(psDz.q || "")}" autocomplete="off" style="margin-bottom:4px">
+          ${types.map(t=>`<div class="dzddgrp" data-dzgrp><div class="sub" style="font-weight:800;margin:8px 0 2px">${esc(t)}</div>${doses.filter(d=>typeOf(d)===t).sort((a, b)=>psDName(a).localeCompare(psDName(b))).map(d=>
+            `<label class="dzddit" data-dzname="${esc(psDName(d).toLowerCase())}"${psDz.q && !psDName(d).toLowerCase().includes(psDz.q.toLowerCase()) ? ' style="display:none"' : ""}><input type="checkbox" data-dzck="${d.id}" ${psDz.prods.includes(d.id) ? "checked" : ""}><span>${esc(psDName(d))}${d.pending ? " ⚠️" : ""}</span></label>`).join("")}</div>`).join("")
+            || `<div class="sub">Todavía no hay dosis estándar: agrégalas en la pestaña Productos.</div>`}
+          <button class="btn ghost" data-dzdd="1" style="margin-top:8px">Listo</button></div>` : ""}</div>
       ${padRows}${regBtn}
       <div class="dzbar"><div style="flex:0 0 auto"><div class="k">Agua</div><div class="v">${tank.length && ha ? `${psNf(water, 0)} L` : "—"}</div></div>
         <div style="flex:1;min-width:0"><div class="k">Fumigadoras</div><div class="v" style="font-size:13px">${tank.length && ha ? plan : "—"}</div></div>
@@ -2961,10 +2981,14 @@ async function psDoseClick(t){
   if (q("data-dzreset")){ (psDz.done ||= {})[psDz.mixIdx || 0] = {}; return rer(); }
   if (q("data-dznext")){ if ((psDz.mixIdx || 0) < (psDz.nMix || 1) - 1){ psDz.mixIdx = (psDz.mixIdx || 0) + 1; rer(); window.scrollTo({ top:0 }); } else toast("Era la última fumigadora ✓"); return true; }
   if (q("data-dzprod")!=null){ psDz.prods = tog(psDz.prods, +q("data-dzprod")); return rer(); }
+  if (q("data-dzdd")){ psDz.ddOpen = !psDz.ddOpen; return rer(); }
+  if (t.closest(".dzddpan")) return true;   // las casillas se manejan en "change"
+  if (q("data-dzareax")){ psDz.haOv = null; return rer(); }
+  if (q("data-dzwaterx")){ psDz.lHaOv = null; return rer(); }
   if (q("data-dzpr")!=null){ psDz.predio = q("data-dzpr"); return rer(); }
-  if (q("data-dzpick")!=null){ psDz.pads = tog(psDz.pads, +q("data-dzpick")); return rer(); }
-  if (q("data-dzallp")){ psList.filter(p=>p.active && !p.merged_into && p.predio===psDz.predio).forEach(p=>{ if (!psDz.pads.includes(p.id)) psDz.pads.push(p.id); }); return rer(); }
-  if (q("data-dzclr")){ psDz.pads = []; return rer(); }
+  if (q("data-dzpick")!=null){ psDz.pads = tog(psDz.pads, +q("data-dzpick")); psDz.haOv = null; return rer(); }
+  if (q("data-dzallp")){ psDz.haOv = null; psList.filter(p=>p.active && !p.merged_into && p.predio===psDz.predio).forEach(p=>{ if (!psDz.pads.includes(p.id)) psDz.pads.push(p.id); }); return rer(); }
+  if (q("data-dzclr")){ psDz.pads = []; psDz.haOv = null; return rer(); }
   if (q("data-dzcancel")){ psDz.edit = null; psDz.draft = null; return rer(); }
   if (q("data-dzedit")!=null){ const d = psDz.doses.find(x=>x.id===+q("data-dzedit")); if (!d) return true;
     psDz.edit = { id:d.id, code:d.supply_code, label:d.label || "", val: d.dose==null ? "" : String(+(+d.dose).toFixed(4)), unit:d.dose_unit, base:d.per==="l_agua" ? "l_agua" : "ha",
@@ -2993,9 +3017,10 @@ async function psDoseClick(t){
     if (error){ toast(/row-level|permission/i.test(error.message) ? "Solo el administrador o el gerente pueden cambiar las dosis" : /duplicate|unique/i.test(error.message) ? "Ese producto ya tiene esa dosis: edítala o pon otra variante" : "No se pudo guardar: " + error.message); return true; }
     toast("Dosis guardada ✓"); psDz.edit = null; psDz.draft = null; psDz.doses = null; return rer(); }
   if (q("data-dzreg")){   // abre "Registrar labor" con los potreros y las cantidades calculadas (descuenta del inventario)
-    const cfg = psDz.cfg || { tank_l:600, tank_fg:3 }, lHa = cfg.tank_l/(cfg.tank_fg*PS_FG);
+    const cfg = psDz.cfg || { tank_l:600, tank_fg:3 }; let lHa = cfg.tank_l/(cfg.tank_fg*PS_FG);
     const sel = psDz.prods.map(i=>psDz.doses.find(d=>d.id===i)).filter(Boolean);
-    const pads = psDz.pads.map(id=>psList.find(p=>p.id===id)).filter(p=>p?.area_m2), ha = pads.reduce((a, p)=>a + p.area_m2/1e4, 0);
+    const pads = psDz.pads.map(id=>psList.find(p=>p.id===id)).filter(Boolean), ha = psDz.haEff || pads.reduce((a, p)=>a + (+p.area_m2 || 0)/1e4, 0);
+    if (psDz.lHaEff > 0) lHa = psDz.lHaEff;
     const vOf = d => d.dose!=null ? +d.dose : (psDz.vars[d.id] ? +String(psDz.vars[d.id]).replace(",", ".") : null);
     const tot = {}; sel.forEach(d=>{ const qv = psQty(d, vOf(d), ha, ha*lHa); if (qv > 0) tot[d.supply_code] = (tot[d.supply_code] || 0) + qv; });
     psOpen("labor"); const s = psSheet;
@@ -3294,7 +3319,17 @@ async function flushPastos(){
 $("psBody").addEventListener("change", async e=>{ if (e.target.name==="psTabR"){ psTab = e.target.value; renderPastos(); }
   if (e.target.name==="psView"){ psView = e.target.value; renderPastos(); return; }
   if (e.target.dataset.dzvar){ psDz.vars[e.target.dataset.dzvar] = e.target.value; renderPastos(); return; }   // dosis variable de hoy
+  if (e.target.matches("[data-dzau]")){ psDz.au = e.target.value; jset("dzAU", psDz.au); renderPastos(); return; }
+  if (e.target.matches("[data-dzarea],[data-dzwater]")){ const v = +String(e.target.value).replace(",", "."), f = (psDz.au || "fg")==="fg" ? PS_FG : 1;
+    if (e.target.matches("[data-dzarea]")) psDz.haOv = v > 0 ? v * f : null; else psDz.lHaOv = v > 0 ? v / f : null;
+    renderPastos(); return; }
+  if (e.target.dataset.dzck){ const id = +e.target.dataset.dzck; psDz.prods = e.target.checked ? [...new Set([...psDz.prods, id])] : psDz.prods.filter(x=>x!==id);
+    const y = window.scrollY; renderPastos(); window.scrollTo({ top:y }); return; }
   if (e.target.id==="psLabSel"){ psLab = e.target.value; if (psLab) await psLoadLast(psLab); renderPastos(); } });
+$("psBody").addEventListener("input", e=>{ if (!e.target.matches("[data-dzq]")) return;
+  const q = psDz.q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll(".dzddit").forEach(el=>{ el.style.display = !q || el.dataset.dzname.includes(q) ? "" : "none"; });
+  document.querySelectorAll("[data-dzgrp]").forEach(g=>{ g.style.display = [...g.querySelectorAll(".dzddit")].some(x=>x.style.display!=="none") ? "" : "none"; }); });
 $("psBody").addEventListener("click", async e=>{
   const t = e.target, q = attr => t.closest(`[${attr}]`)?.getAttribute(attr);
   if (t.closest(".leaflet-container") && !t.closest("a")) return;
