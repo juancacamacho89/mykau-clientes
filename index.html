@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612021935"></script>
-<script src="clientes.js?v=202612021935"></script>
+<script src="config.js?v=202612032016"></script>
+<script src="clientes.js?v=202612032016"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -10556,8 +10556,8 @@ async function llMykau(m){
   q.conc_kg = rows.reduce((a, x)=>a + (+x.concentrate_bags || 0), 0) * LL_BAG;
   q.kau_mp_kg = rows.reduce((a, x)=>a + (+x.kau_bags || 0), 0) * LL_BAG;
   (lf.data || []).forEach(x=>{ const k = LL_CODE[x.supply_code]; if (k) q[k + "_kg"] = (q[k + "_kg"] || 0) + (+x.bags || 0) * LL_BAG; });
-  const lastApp = {}; (lc.data || []).forEach(x=>{ lastApp[x.farm_id] ??= +x.doses || 0; });   // vacas de la última aplicación del mes en cada finca
-  q.lacto_cows = Object.keys(lastApp).length ? Object.values(lastApp).reduce((a, b)=>a + b, 0) : null;
+  // dosis del mes: todas las aplicaciones (cada 14 días = 2 o 3 por mes), como en el Programa de Seguimiento (Juan 03/12/2026)
+  q.lacto_cows = (lc.data || []).length ? (lc.data || []).reduce((a, x)=>a + (+x.doses || 0), 0) : null;
   q.partial = q.days < llDays(m);
   return q;
 }
@@ -10640,7 +10640,7 @@ function llFormHtml(r){
       <div>Litros del mes · vacas en ordeño</div><div>${inp("liters")}${myq("liters")}<div style="margin-top:4px">${inp("cows")}</div></div><div>${inp("milk_price")}</div>
       <div class="sub" style="margin-top:6px"><b>Costos</b></div><div class="sub">Kg del mes</div><div class="sub">$ por kg</div>
       ${LL_ITEMS.map(([k, t])=>`<div>${t}</div><div>${inp(k + "_kg")}${myq(k + "_kg")}</div><div>${inp(k + "_price")}</div>`).join("")}
-      <div>Lactotropina</div><div>${inp("lacto_cows", "vacas")}${myq("lacto_cows")}</div><div>${inp("lacto_price", "$ por vaca")}</div>
+      <div>Lactotropina<div class="sub">dosis del mes (cada 14 días)</div></div><div>${inp("lacto_cows", "dosis")}${myq("lacto_cows")}</div><div>${inp("lacto_price", "$ por dosis")}</div>
       <div>Abonos, fumigos y semillas</div><div></div><div>${inp("fert_cost", "$ del mes")}</div>
     </div>
     <div class="rpk" style="margin-top:10px"><div><b>${$f(c.inc)}</b><span>ingresos</span></div><div><b>${$f(c.cost)}</b><span>costos (${c.pct!=null ? Math.round(c.pct * 100) + "%" : "—"})</span></div>
