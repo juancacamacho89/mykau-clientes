@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612032016"></script>
-<script src="clientes.js?v=202612032016"></script>
+<script src="config.js?v=202612061748"></script>
+<script src="clientes.js?v=202612061748"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -6817,6 +6817,7 @@ const LS_LISTS = [
   ["chequeo", "🩺 Para chequeo", "Las que entran al chequeo reproductivo de esa fecha (mismo cálculo del módulo Chequeo): para marcarlas el día antes", ""],
   ["parto", "🐄 Vacas próximas", "Parto esperado en los próximos 21 días (o ya pasado)", ""],
   ["secar", "🌙 Para secar", "Las programadas para secar (con su fecha) y las preñadas en lactancia con secado en los próximos 14 días (o ya pasado)", "dry_off"],
+  ["prog", "📅 Programación", "Partos o secados esperados por mes en el rango escogido (preñadas: último servicio + gestación; secado = parto − días de secado, o el secado programado). Toca un mes para ver solo esas", ""],
   ["descarte", "🚪 Descartes", "Vacas en descarte: programadas (resultado DESCARTE en el chequeo, 🚪 Descarte u hoja de vida) con su fecha y motivo, y las que ya están en estado Descarte", ""],
   ["destetar", "🍼 Para destetar", "Terneras en leche que llegan a la meta de destete en los próximos 15 días (peso o edad de ☰ Configuración → Destete). Peso de hoy estimado con su ganancia diaria desde el último pesaje (~). Se destetan en grupo: puedes adelantar alguna", "weaning"],
   ["ovsynch", "💉 Ovsynch", "Vacas en Ovsynch pendientes de inseminar, con su fecha de inseminación (programadas en el chequeo)", "service"],
@@ -6835,8 +6836,9 @@ function lsRowsHtml(rows){
 function lsView(all){
   const s = lsState, tk = [...new Set(String(s.q || "").toUpperCase().split(/[\s,;]+/).filter(Boolean))];
   const rows = lsPick(all, s.list).filter(x=>(!s.pen || (x.c.pen||"—")===s.pen)
-    && (!tk.length || (tk.length > 1 ? tk.includes(x.c.id) : x.c.id.includes(tk[0]))));
-  return s.ord==="num" || (s.list==="chequeo" && myProfile!=="Admin Principal") ? rows.slice().sort((a,b)=>byNum(a.c.id, b.c.id)) : rows;
+    && (!tk.length || (tk.length > 1 ? tk.includes(x.c.id) : x.c.id.includes(tk[0])))
+    && (s.list!=="prog" || !s.pgMonth || pgBucket(x)===s.pgMonth));
+  return s.list==="prog" ? rows : s.ord==="num" || (s.list==="chequeo" && myProfile!=="Admin Principal") ? rows.slice().sort((a,b)=>byNum(a.c.id, b.c.id)) : rows;
 }   // ckDate: mañana (se pone al abrir)
 // ═══════════════════════ LACTOTROPINA (programa y motor de decisión) ═══════════════
 // Mykau lleva quién está en el programa (lacto_program), lo que decide Juan (lacto_decisions) y cada aplicación
@@ -7869,7 +7871,7 @@ async function lsFetch(farm){
   const key = `lsData:${farm}`;
   {
     const c = await psAll(()=>sb.from("cows").select("id,pen,status,birth_date,last_calving,lactation_num,sex,farm_id").eq("farm_id", farm).eq("active", true).order("id"));
-    const e = await psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,result,weight_kg,category,cows!inner(farm_id)").eq("cows.farm_id", farm)
+    const e = await psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,result,weight_kg,category,bull,cows!inner(farm_id)").eq("cows.farm_id", farm)
       .gte("event_date", addDays(today(), -600)).in("event_type", ["service","calving","ultrasound","preg_check","repro_exam","embryo_loss","abortion","weight","weaning"]).order("event_date"));
     const lc = await sb.from("lacto_program").select("cow_id").eq("farm_id", farm).eq("active", true);   // vacas hoy en el programa de Lactotropina (módulo 💉, ya no el Excel)
     const pl = await sb.from("cow_plans").select("cow_id,due_date,note,created_at,plan_type").eq("farm_id", farm).in("plan_type", PL_CK_TYPES).eq("status", "pending");
@@ -7877,7 +7879,7 @@ async function lsFetch(farm){
     const dp = await sb.from("cow_plans").select("cow_id,due_date,note").eq("farm_id", farm).eq("plan_type", "secado").eq("status", "pending");   // secados programados
     const cp = await sb.from("cow_plans").select("cow_id,due_date,note").eq("farm_id", farm).eq("plan_type", "descarte").eq("status", "pending");   // descartes programados (lista Descarte / venta)
     const op = await sb.from("cow_plans").select("cow_id,due_date,note").eq("farm_id", farm).eq("plan_type", "inseminar").eq("status", "pending");   // Ovsynch por inseminar
-    if (!c.error && !e.error){ jset(key, { farm, at:Date.now(), cows:c.data, ev:e.data.map(x=>[x.cow_id, x.event_date, x.event_type, noSex(x.result), x.weight_kg, x.category]),
+    if (!c.error && !e.error){ jset(key, { farm, at:Date.now(), cows:c.data, ev:e.data.map(x=>[x.cow_id, x.event_date, x.event_type, noSex(x.result), x.weight_kg, x.category, x.event_type==="service" ? x.bull : null]),
       lacto: lc.error ? [] : lc.data, plans: pl.error ? [] : pl.data.map(x=>[x.cow_id, x.due_date, x.note, x.created_at.slice(0, 10), x.plan_type]),
       rs: rs.error ? [] : rs.data.map(x=>[x.cow_id, x.start_date]), dryPlans: dp.error ? [] : dp.data.map(x=>[x.cow_id, x.due_date, x.note]),
       cullPlans: cp.error ? [] : cp.data.map(x=>[x.cow_id, x.due_date, x.note]), ovsPlans: op.error ? [] : op.data.map(x=>[x.cow_id, x.due_date, x.note]) }); }
@@ -7886,7 +7888,7 @@ async function lsFetch(farm){
 // cada vaca: días en leche, servicios de esta lactancia, preñez, parto esperado y secado
 function lsCompute(){
   const D = today(), evBy = {};
-  (lsData?.ev || []).forEach(([id, d, t, r, w, c])=>(evBy[id] ||= []).push({ d, t, r, w, c }));
+  (lsData?.ev || []).forEach(([id, d, t, r, w, c, b])=>(evBy[id] ||= []).push({ d, t, r, w, c, b }));
   // ganancia diaria del hato (terneras) para proyectar el peso de las que no tienen 2 pesajes
   const born = Object.fromEntries((lsData?.cows || []).map(c=>[c.id, c.birth_date]));
   const herd = sgWeights((lsData?.ev || []).filter(e=>e[2]==="weight" && +e[4] > 0).map(([id, d, , , w])=>({ cow_id:id, event_date:d, weight_kg:w, cows:{ birth_date:born[id] } })));
@@ -8018,13 +8020,15 @@ function lsPick(all, k){
     repet: x=>!x.preg && x.svs.length >= 3,
     novillas: x=>x.heifer && !x.svs.length && !x.preg && x.ageM >= 16 && (x.w==null || x.w >= 380),
     abiertas: x=>x.lac && !x.preg && x.del > 150,
-    descarte: x=>!!x.cull, destetar: x=>!!x.wean?.soon, ovsynch: x=>!!x.ovs }[k];
+    descarte: x=>!!x.cull, destetar: x=>!!x.wean?.soon, ovsynch: x=>!!x.ovs,
+    prog: x=>{ const d = pgDate(x), r = pgRange(); return !!d && d >= r.a && d <= r.b; } }[k];
   const sortBy = { resincro:(a,b)=>byNum(a.c.pen||"", b.c.pen||"") || byNum(a.c.id, b.c.id), chequeo:(a,b)=>byNum(a.c.pen||"", b.c.pen||"") || CKO.indexOf(a.ck.cat) - CKO.indexOf(b.ck.cat) || byNum(a.c.id, b.c.id),
     secar:(a,b)=>(a.dryPlan?.due || a.dry || "").localeCompare(b.dryPlan?.due || b.dry || ""), parto:(a,b)=>a.exp.localeCompare(b.exp), sinserv:(a,b)=>b.del - a.del,
     repet:(a,b)=>b.svs.length - a.svs.length, novillas:(a,b)=>b.ageM - a.ageM, abiertas:(a,b)=>b.del - a.del,
     descarte:(a,b)=>(a.cull.due || "9").localeCompare(b.cull.due || "9") || byNum(a.c.pen||"", b.c.pen||"") || byNum(a.c.id, b.c.id),
     destetar:(a,b)=>a.wean.ready.localeCompare(b.wean.ready) || (b.wean.now?.kg ?? 0) - (a.wean.now?.kg ?? 0),
-    ovsynch:(a,b)=>a.ovs.due.localeCompare(b.ovs.due) || byNum(a.c.pen||"", b.c.pen||"") || byNum(a.c.id, b.c.id) }[k];
+    ovsynch:(a,b)=>a.ovs.due.localeCompare(b.ovs.due) || byNum(a.c.pen||"", b.c.pen||"") || byNum(a.c.id, b.c.id),
+    prog:(a,b)=>pgDate(a).localeCompare(pgDate(b)) || byNum(a.c.id, b.c.id) }[k];
   return all.filter(f).sort(sortBy);
 }
 // Para secar: cuartos (pezones) perdidos de cada vaca, de los chequeos de mastitis (igual que Ingreso rápido → Secado)
@@ -8065,6 +8069,9 @@ function lsDetail(x, k){
   if (k==="secar") return (x.dryPlan ? `<b style="color:var(--s4)">🌙 programada ${fmt(x.dryPlan.due)}</b> (${dd(x.dryPlan.due)})${x.dryPlan.note ? " · " + esc(x.dryPlan.note) : ""}` : `secar ${fmt(x.dry)} (${dd(x.dry)})`)
     + (x.preg && x.gest!=null ? ` · ${x.gest} d preñada · parto ${fmt(x.exp)}` : x.preg ? "" : " · vacía") + lsDryWarn(x);
   if (k==="parto") return `parto ${fmt(x.exp)} (${dd(x.exp)}) · ${x.gest} d preñada`;
+  if (k==="prog") return lsState.pgMode==="secar"
+    ? `secar ${fmt(pgDate(x))}${x.dryPlan ? " (programado)" : ""}${x.exp ? ` · parto ${fmt(x.exp)}` : ""}`
+    : `parto ${fmt(x.exp)} · ${x.heifer ? "novilla" : "vaca"} · ${x.gest} d preñada${x.sv?.b ? ` · toro ${x.sv.b}` : ""}`;
   if (k==="sinserv") return `${x.del} d de parida · sin servicio`;
   if (k==="repet") return `${x.svs.length} servicios · último ${fmt(x.sv.d)}${x.del!=null ? ` · ${x.del} d de parida` : ""}`;
   if (k==="novillas") return `${Math.floor(x.ageM)} meses${x.w ? ` · ${x.w} kg` : " · sin peso"}`;
@@ -8320,6 +8327,81 @@ async function lsRpPdf(){
   if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:file.name }); return; }catch(e){ if (e.name==="AbortError") return; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
+// ── 📅 Programación de partos / secados por mes (Juan 06/12/2026) ──
+// pgMode "parto" | "secar"; rango por meses (pgFrom / pgTo = "AAAA-MM"); pgMonth = un mes tocado en el resumen
+const pgYm = (ym, n) => { const [y, m] = ym.split("-").map(Number), t = y*12 + (m - 1) + n; return `${Math.floor(t/12)}-${String(t%12 + 1).padStart(2, "0")}`; };
+const pgMonName = ym => { const [y, m] = ym.split("-"); return `${MES_L[+m - 1][0]}${MES_L[+m - 1].slice(1, 3).toLowerCase()} ${y}`; };
+function pgRange(){
+  const s = lsState; s.pgFrom ||= today().slice(0, 7); s.pgTo ||= pgYm(s.pgFrom, 5);
+  if (s.pgTo < s.pgFrom) s.pgTo = s.pgFrom;
+  // si el rango empieza este mes, las atrasadas (parto/secado antes de hoy y no hecho) entran en este mes para que no se pierdan
+  return { a: s.pgFrom <= today().slice(0, 7) && s.pgTo >= today().slice(0, 7) ? "0000" : s.pgFrom + "-01", b:pgYm(s.pgTo, 1) + "-00" };   // "-00" queda después del último día del mes anterior y antes del 1º
+}
+const pgLate = x => pgDate(x) < today().slice(0, 7) + "-01";
+const pgBucket = x => pgLate(x) ? today().slice(0, 7) : pgDate(x).slice(0, 7);
+// fecha que cuenta: parto esperado de las preñadas · secado programado o esperado (preñadas en ordeño, sin secar)
+function pgDate(x){
+  if (lsState.pgMode==="secar") return x.dried ? null : (x.dryPlan?.due || (x.preg && x.lac ? x.dry : null));
+  return x.preg && x.exp ? x.exp : null;
+}
+function pgMonths(){ const out = []; for (let m = lsState.pgFrom; m <= lsState.pgTo && out.length < 36; m = pgYm(m, 1)) out.push(m); return out; }
+const pgFarmOf = x => { const f = lsFarmList().find(f=>f.id===(x.c.farm_id ?? lsState.farm)); return f ? farmLabel(f) : ""; };
+// columnas de la tabla de detalle (también el Excel)
+function pgCols(){
+  const both = lsState.farm===0, sec = lsState.pgMode==="secar";
+  return [
+    ["Vaca", x=>x.c.id],
+    ...(both ? [["Finca", pgFarmOf]] : []),
+    ["Lote", x=>x.c.pen || ""],
+    ["Tipo", x=>x.heifer ? "Novilla" : `Vaca${x.c.lactation_num ? " · " + x.c.lactation_num + " p." : ""}`],
+    ...(sec ? [["Secado", x=>pgDate(x), "d"], ["Prog.", x=>x.dryPlan ? "Sí" : ""], ["DEL", x=>x.lac ? x.del : null]] : []),
+    ["Servicio", x=>x.preg ? x.sv?.d || null : null, "d"],
+    ["Toro", x=>x.preg ? x.sv?.b || "" : ""],
+    ["Días preñada", x=>x.preg ? x.gest : null],
+    ["Parto esperado", x=>x.exp, "d"],
+    ...(sec ? [] : [["Secado", x=>x.lac && !x.dried ? (x.dryPlan?.due || x.dry) : null, "d"]])];
+}
+function pgHtml(rowsAll, rows){
+  const s = lsState, months = pgMonths(), both = s.farm===0, sec = s.pgMode==="secar", fs = both ? lsFarmList() : [];
+  const by = {}; rowsAll.forEach(x=>(by[pgBucket(x)] ||= []).push(x));
+  const nLate = rowsAll.filter(pgLate).length;
+  const n2 = (arr, f) => arr.filter(f).length || "";
+  const head = `<tr><th>Mes</th><th>Total</th>${sec ? "<th>Programadas</th><th>Por fecha</th>" : "<th>Vacas</th><th>Novillas</th>"}${fs.map(f=>`<th>${esc(farmLabel(f))}</th>`).join("")}</tr>`;
+  const body = months.map(m=>{ const a = by[m] || [];
+    return `<tr data-lspm="${m}" style="cursor:pointer;${s.pgMonth===m ? "background:rgba(0,150,80,.15);font-weight:700" : ""}"><td>${pgMonName(m)}</td><td><b>${a.length || "—"}</b></td>
+      ${sec ? `<td>${n2(a, x=>x.dryPlan)}</td><td>${n2(a, x=>!x.dryPlan)}</td>` : `<td>${n2(a, x=>!x.heifer)}</td><td>${n2(a, x=>x.heifer)}</td>`}
+      ${fs.map(f=>`<td>${n2(a, x=>(x.c.farm_id ?? s.farm)===f.id)}</td>`).join("")}</tr>`; }).join("");
+  const tot = `<tr style="font-weight:800"><td>Total</td><td>${rowsAll.length}</td>${sec ? `<td>${n2(rowsAll, x=>x.dryPlan)}</td><td>${n2(rowsAll, x=>!x.dryPlan)}</td>` : `<td>${n2(rowsAll, x=>!x.heifer)}</td><td>${n2(rowsAll, x=>x.heifer)}</td>`}${fs.map(f=>`<td>${n2(rowsAll, x=>(x.c.farm_id ?? s.farm)===f.id)}</td>`).join("")}</tr>`;
+  const cols = pgCols(), cell = (v, t) => v==null || v==="" ? "" : t==="d" ? fmt(v) : esc(String(v));
+  let lastM = "";
+  const det = rows.map(x=>{ const m = pgBucket(x), sep = m!==lastM && !s.pgMonth ? `<tr><td colspan="${cols.length}" style="background:var(--bg);font-weight:800">${pgMonName(m)} · ${(by[m] || []).length}</td></tr>` : ""; lastM = m;
+    return sep + `<tr>${cols.map(([h, f, t], i)=>i===0 ? `<td><button class="lnk" data-cow="${esc(x.c.id)}">${esc(x.c.id)}</button></td>`
+      : `<td>${cell(f(x), t)}${t==="d" && f(x)===pgDate(x) && pgLate(x) ? ` <b style="color:var(--s4)">atrasada</b>` : ""}</td>`).join("")}</tr>`; }).join("");
+  const quick = [[3, "3 meses"], [6, "6 meses"], [12, "12 meses"]];
+  return `<div class="chips sm ckpan" style="padding:0;margin-top:8px"><div class="chips sm">
+      <button class="${sec ? "" : "on"}" data-lspg="parto">🐄 Partos</button><button class="${sec ? "on" : ""}" data-lspg="secar">🌙 Secados</button></div></div>
+    <div class="row" style="align-items:center;margin-top:8px;gap:6px"><span class="sub" style="flex:none">Desde</span><input type="month" id="lsPgFrom" value="${s.pgFrom}">
+      <span class="sub" style="flex:none">hasta</span><input type="month" id="lsPgTo" value="${s.pgTo}"></div>
+    <div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${quick.map(([n, t])=>`<button class="${s.pgTo===pgYm(s.pgFrom, n - 1) ? "on" : ""}" data-lspr="${n}">${t}</button>`).join("")}</div></div>
+    <div class="gnwrap"><table style="width:100%">${head}${body}${tot}</table></div>
+    ${nLate ? `<div class="sub" style="margin-top:4px;color:var(--s4)">⚠️ ${nLate} atrasada${nLate===1 ? "" : "s"} (${sec ? "secado" : "parto"} antes de este mes, sin registrar): van en ${pgMonName(today().slice(0, 7))}.</div>` : ""}
+    <div class="sub" style="margin-top:4px">${s.pgMonth ? `Viendo solo <b>${pgMonName(s.pgMonth)}</b> · <button class="lnk" data-lspm="${s.pgMonth}">ver todos los meses</button>` : "Toca un mes para ver solo esas."}</div>
+    <div class="gnwrap" style="max-height:70vh;overflow:auto"><table style="width:100%"><tr>${cols.map(([h])=>`<th>${esc(h)}</th>`).join("")}</tr>${det || `<tr><td colspan="${cols.length}" class="empty">Ninguna en ese rango</td></tr>`}</table></div>
+    ${rows.length ? `<div class="row" style="margin-top:12px;gap:8px"><button class="btn ghost" id="lsShare">📤 Compartir lista</button><button class="btn" id="lsPgXls">📊 Descargar Excel</button></div>` : ""}`;
+}
+async function pgXls(){
+  let X; try{ X = await mtLoadXlsx(); }catch(e){ return toast("Se necesita señal la primera vez para armar el Excel"); }
+  const s = lsState, rows = lsView(lsCompute()), cols = pgCols();
+  const toD = v => { if (!v) return null; const [y, m, d] = v.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+  const data = [["Mes", ...cols.map(c=>c[0])], ...rows.map(x=>[pgMonName(pgBucket(x)) + (pgLate(x) ? " (atrasada)" : ""),...cols.map(([, f, t])=>{ const v = f(x); return t==="d" ? toD(v) : v ?? ""; })])];
+  const ws = X.utils.aoa_to_sheet(data, { cellDates:true, dateNF:"dd/mm/yyyy" });
+  ws["!cols"] = data[0].map((h, i)=>({ wch: i===0 ? 10 : Math.max(8, h.length + 2) }));
+  ws["!autofilter"] = { ref: X.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:data.length - 1, c:data[0].length - 1 } }) };
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, s.pgMode==="secar" ? "Secados" : "Partos");
+  const name = `${s.pgMode==="secar" ? "Secados" : "Partos"} ${lsFarmName()} ${s.pgMonth || s.pgFrom + " a " + s.pgTo}.xlsx`;
+  const file = new File([X.write(wb, { bookType:"xlsx", type:"array" })], name, { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
 function renderListas(){
   if (!LS_LISTS.some(l=>l[0]===lsState.list)) lsState.list = "chequeo";   // listas que ya no existen (Sin servir, Repetidoras…)
   const s = lsState, farms = (jget("mkFarms", []).length ? jget("mkFarms", []) : [{ id:1, herd:"RC" }, { id:7, herd:"ISLA" }]);
@@ -8346,6 +8428,7 @@ function renderListas(){
       ${s.list==="chequeo" ? `<div class="row" style="align-items:center;margin-top:8px"><span class="sub" style="flex:none">Fecha del chequeo</span><input type="date" id="lsCkDate" value="${s.ckDate}"></div>
         <div class="list">${["EXREP","ECO1","ECO2","REPETIR","DPR","DP5","DPSEC"].map(k=>{ const n = rows.filter(x=>x.ck.cat===k).length; return n ? `<span class="chip"><span class="ckcat" style="background:var(${CK_COLOR[k]})">${esc(ckName(k, lsState.farm))}</span>${n}</span>` : ""; }).join("")}</div>` : ""}
       ${pens.length > 1 ? chips([["", "Todos los lotes"], ...pens.map(p=>[p, esc(p)])], s.pen, "data-lsp") : ""}
+      ${s.list==="prog" ? pgHtml((()=>{ const m = s.pgMonth; s.pgMonth = null; const r = lsView(all); s.pgMonth = m; return r; })(), rows) : `
       ${myProfile==="Admin Principal" || s.list!=="chequeo" ? chips([["num","Por número"],["prio", s.list==="chequeo" ? "Por lote y etapa" : "Por urgencia"]], s.ord, "data-lso") : ""}
       <input id="lsQ" placeholder="Buscar número (o varios: 1001 1007)" value="${esc(s.q || "")}" autocapitalize="characters" autocomplete="off" style="margin-top:8px">
       <div class="row" style="margin-top:8px;align-items:center"><button class="chip" data-lsall="1">Todos</button><button class="chip" data-lsall="0">Ninguno</button>
@@ -8355,7 +8438,7 @@ function renderListas(){
         <button class="btn ghost" id="lsShare">📤 Compartir lista</button>
         ${s.list==="chequeo" ? `<button class="btn ghost" id="lsPdf">📄 PDF</button><button class="btn" id="lsPdfSend">✉️ Enviar PDF</button>` : ""}
         ${s.list==="resincro" && (canDo("chequeo") || canDo("salud_tratar")) ? `<button class="btn" id="lsRsGo">💉 Gestar a marcadas</button>` : ""}
-        ${L[3] && L[3]!=="resincro" && canDo(RQ_TYPES.find(t=>t[0]===L[3])?.[2]) ? `<button class="btn" id="lsRq">⚡ ${{ dry_off:"Secar", weaning:"Destetar" }[L[3]] || "Servir"} marcadas</button>` : ""}</div>` : ""}
+        ${L[3] && L[3]!=="resincro" && canDo(RQ_TYPES.find(t=>t[0]===L[3])?.[2]) ? `<button class="btn" id="lsRq">⚡ ${{ dry_off:"Secar", weaning:"Destetar" }[L[3]] || "Servir"} marcadas</button>` : ""}</div>` : ""}`}
     </div>`;
 }
 $("lsBody").addEventListener("click", async e=>{
@@ -8368,6 +8451,10 @@ $("lsBody").addEventListener("click", async e=>{
     const nf = sel.length >= all.length && all.length > 1 ? 0 : sel[0]; if (nf===s.farm) return;
     s.farm = nf; s.pen = ""; s.sel = new Set(); jset("lsLast", { farm:s.farm }); await lsLoad(); return renderListas(); }
   if (q("data-lsl")){ s.list = q("data-lsl"); s.pen = ""; s.sel = new Set(); return renderListas(); }
+  if (q("data-lspg")){ s.pgMode = q("data-lspg"); s.pgMonth = null; return renderListas(); }
+  if (q("data-lspr")){ pgRange(); s.pgTo = pgYm(s.pgFrom, +q("data-lspr") - 1); s.pgMonth = null; return renderListas(); }
+  if (q("data-lspm")){ const m = q("data-lspm"); s.pgMonth = s.pgMonth===m ? null : m; return renderListas(); }
+  if (t.id==="lsPgXls"){ t.disabled = true; await pgXls(); t.disabled = false; return; }
   if (q("data-lso")){ s.ord = q("data-lso"); return renderListas(); }
   if (q("data-lsp")!=null){ s.pen = q("data-lsp"); return renderListas(); }
   if (t.id==="lsReload"){ await lsLoad(true); return renderListas(); }
@@ -8400,6 +8487,10 @@ $("lsBody").addEventListener("click", async e=>{
 // buscar: solo se redibuja la lista (el teclado no salta)
 $("lsBody").addEventListener("input", e=>{ if (e.target.id!=="lsQ") return; lsState.q = e.target.value; $("lsRows").innerHTML = lsRowsHtml(lsView(lsCompute())); });
 $("lsBody").addEventListener("change", e=>{
+  if (e.target.id==="lsPgFrom" || e.target.id==="lsPgTo"){ if (!e.target.value) return;
+    lsState[e.target.id==="lsPgFrom" ? "pgFrom" : "pgTo"] = e.target.value; lsState.pgMonth = null;
+    if (lsState.pgTo < lsState.pgFrom) lsState.pgTo = lsState.pgFrom;
+    return renderListas(); }
   if (e.target.id==="lsCkDate"){ lsState.ckDate = e.target.value || addDays(today(), 1); return renderListas(); }
   if (e.target.id==="lsRsDate"){ lsState.rsDate = e.target.value || today(); lsState.sel = new Set(); lsRsLoad().then(renderListas); return; }
   const c = e.target.closest("[data-lsc]"); if (!c) return;
@@ -10117,7 +10208,8 @@ async function openCalving(ev){
     const bull = lacto ? null : f.bull.value.trim().toUpperCase() || null;
     if (bull && !o.bulls.some(b=>b.code===bull)){
       const { data:bx } = await sb.from("bulls").select("code").eq("code", bull).maybeSingle();
-      if (!bx) return err(`El toro ${bull} no existe en Interherd. Revisa el código.`);
+      // toros viejos (novillas servidas hace meses) pueden no estar en la lista: se deja seguir (Juan 06/12/2026, INZA)
+      if (!bx && !confirm(`El toro ${bull} no está en la lista de toros.\n\nSi es un toro que ya no se usa, puedes guardar el parto igual.\n¿Guardar con el toro ${bull}?`)) return err(`No se guardó. Revisa el código del toro ${bull}.`);
     }
     const ease = aborto ? null : f.ease.value;
     // categoría con el mismo formato de Interherd: H, M.MUERT, Gemelos, Distocia...
@@ -13393,9 +13485,13 @@ async function usQuick(){
     box.innerHTML = "Buscando historial…";
     const [an, cw] = await Promise.all([
       sb.from("animals").select("id,birth_date,ultrasound_exams(exam_date,score,lobes_raw,treat,treatments(drugs(name)))").eq("farm_id", farm).eq("calf_id", +id).maybeSingle(),
-      sb.from("cows").select("id,birth_date,sex,dam").eq("id", id).maybeSingle()]);
-    const w = cw.data ? (await sb.from("cow_events").select("event_date,weight_kg").eq("cow_id", id).eq("event_type", "weight").order("event_date", { ascending:false }).limit(1)).data?.[0] : null;
-    usHist[key] = { animal:an.data, cow:cw.data, w };
+      // la ternera puede ser "1837.1" (la 1837 es una vaca vieja): se toma el animal de ese número nacido hace menos de 1 año (Juan 05/12/2026)
+      sb.from("cows").select("id,birth_date,sex,dam,active").or(`id.eq.${id},id.like.${id}.*`)]);
+    const young = (cw.data || []).filter(c=>c.birth_date && days(c.birth_date, usCur.date || today()) <= 400)
+      .sort((a, b)=>(b.active - a.active) || b.birth_date.localeCompare(a.birth_date));
+    const cow = young[0] || null;
+    const w = cow ? (await sb.from("cow_events").select("event_date,weight_kg").eq("cow_id", cow.id).eq("event_type", "weight").order("event_date", { ascending:false }).limit(1)).data?.[0] : null;
+    usHist[key] = { animal:an.data, cow, w };
   }
   if ((usCur.calf || "").trim() !== id) return;
   const h = usHist[key]; if (!h){ box.innerHTML = "Sin señal: no se ve el historial"; return; }
