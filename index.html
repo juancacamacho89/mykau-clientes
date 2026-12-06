@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612061758"></script>
-<script src="clientes.js?v=202612061758"></script>
+<script src="config.js?v=202612061828"></script>
+<script src="clientes.js?v=202612061828"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -5757,14 +5757,14 @@ function trAskSv(tank, code){
     const bg = document.createElement("div"); bg.className = "sheet-bg";
     bg.innerHTML = `<div class="sheet"><h3>🐂 ${esc(code)} ${esc(b.name || "")} en ${esc(tank)}</h3>
       <div class="sub">${b.sexed ? "♀ Sexado · " : ""}${gyr ? "Es Gyr (va cuando se acaban las oportunidades) · " : ""}¿En qué servicios va este toro en este termo?</div>
-      <div class="chips" style="margin-top:10px">${TR_SV.map(n=>`<button type="button" class="${cur.includes(n) ? "on" : ""}" data-trask="${n}">${trSvName(n)} servicio</button>`).join("")}</div>
+      <div class="ckpan" style="padding:0;margin-top:10px"><div class="chips">${TR_SV.map(n=>`<button type="button" class="${cur.includes(n) ? "on" : ""}" data-trask="${n}">${cur.includes(n) ? "✓ " : ""}${trSvName(n)} servicio</button>`).join("")}</div></div>
       <div class="sub" style="margin-top:6px">Puedes marcar varios. Se puede cambiar después en Toros y semen → 🐂 Servicios.</div>
       <div class="btns"><button type="button" class="btn ghost" data-close>Después</button><button type="button" class="btn" id="trAskOk">Guardar</button></div></div>`;
     document.body.appendChild(bg);
     const sel = new Set(cur), close = () => { bg.remove(); done(); };
     bg.addEventListener("click", async e=>{
       const c = e.target.closest("[data-trask]");
-      if (c){ const n = +c.dataset.trask; sel.has(n) ? sel.delete(n) : sel.add(n); c.classList.toggle("on", sel.has(n)); return; }
+      if (c){ const n = +c.dataset.trask; sel.has(n) ? sel.delete(n) : sel.add(n); c.classList.toggle("on", sel.has(n)); c.textContent = `${sel.has(n) ? "✓ " : ""}${trSvName(n)} servicio`; return; }
       if (e.target.id==="trAskOk"){ await trSvSave(tank, code, [...sel].sort((a, b)=>a - b)); toast(`${code} en ${tank}: ${[...sel].sort().map(trSvName).join(", ") || "sin servicio"} ✓`); return close(); }
       if (e.target===bg || e.target.closest("[data-close]")) close();
     });
