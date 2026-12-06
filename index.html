@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612061748"></script>
-<script src="clientes.js?v=202612061748"></script>
+<script src="config.js?v=202612061758"></script>
+<script src="clientes.js?v=202612061758"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -8337,12 +8337,56 @@ function pgRange(){
   // si el rango empieza este mes, las atrasadas (parto/secado antes de hoy y no hecho) entran en este mes para que no se pierdan
   return { a: s.pgFrom <= today().slice(0, 7) && s.pgTo >= today().slice(0, 7) ? "0000" : s.pgFrom + "-01", b:pgYm(s.pgTo, 1) + "-00" };   // "-00" queda después del último día del mes anterior y antes del 1º
 }
-const pgLate = x => pgDate(x) < today().slice(0, 7) + "-01";
-const pgBucket = x => pgLate(x) ? today().slice(0, 7) : pgDate(x).slice(0, 7);
+const pgLate = (x, md) => pgDate(x, md) < today().slice(0, 7) + "-01";
+const pgBucket = (x, md) => pgLate(x, md) ? today().slice(0, 7) : pgDate(x, md).slice(0, 7);
 // fecha que cuenta: parto esperado de las preñadas · secado programado o esperado (preñadas en ordeño, sin secar)
-function pgDate(x){
-  if (lsState.pgMode==="secar") return x.dried ? null : (x.dryPlan?.due || (x.preg && x.lac ? x.dry : null));
+function pgDate(x, md = lsState.pgMode){
+  if (md==="secar") return x.dried ? null : (x.dryPlan?.due || (x.preg && x.lac ? x.dry : null));
   return x.preg && x.exp ? x.exp : null;
+}
+// 📈 Balance (Juan 06/12/2026): ¿crece el ordeño? por mes entran los partos (vacas y novillas) y salen los secados y las
+// ventas/descartes programados de vacas en ordeño (solo si la venta es antes de su secado, para no contarla dos veces).
+// En ordeño = las que hoy están en leche + lo que va pasando. Las vacías en ordeño se quedan (no tienen secado esperado).
+function pgBalance(){
+  const s = lsState, cur = today().slice(0, 7), all = lsCompute().filter(x=>!s.pen || (x.c.pen||"—")===s.pen);
+  const fids = s.farm===0 ? lsFarmList().map(f=>f.id) : [s.farm], fOf = x => x.c.farm_id ?? s.farm;
+  const bk = d => d < cur + "-01" ? cur : d.slice(0, 7);
+  const ev = {};   // mes → { p, pv, pn, sc, dc } y por finca
+  const add = (m, k, f) => { const o = (ev[m] ||= { all:{}, f:{} }); o.all[k] = (o.all[k] || 0) + 1; ((o.f[f] ||= {})[k] = (o.f[f][k] || 0) + 1); };
+  all.forEach(x=>{
+    const f = fOf(x), p = pgDate(x, "parto"), sc = pgDate(x, "secar");
+    if (p){ add(bk(p), "p", f); add(bk(p), x.heifer ? "pn" : "pv", f); }
+    if (sc) add(bk(sc), "sc", f);
+    if (x.lac && !x.dried && x.cull?.due && (!sc || x.cull.due < sc)) add(bk(x.cull.due), "dc", f);
+  });
+  const milk0 = { all:0, f:{} }; fids.forEach(f=>milk0.f[f] = 0);
+  all.forEach(x=>{ if (x.lac && !x.dried){ milk0.all++; milk0.f[fOf(x)] = (milk0.f[fOf(x)] || 0) + 1; } });
+  const last = s.pgTo || pgYm(cur, 5), rows = []; let run = { all:milk0.all, f:{ ...milk0.f } };
+  for (let m = cur < (s.pgFrom || cur) ? cur : (s.pgFrom || cur); m <= last && rows.length < 48; m = pgYm(m, 1)){
+    const o = ev[m] || { all:{}, f:{} }, bal = (q) => (q.p || 0) - (q.sc || 0) - (q.dc || 0);
+    if (m >= cur){ run.all += bal(o.all); fids.forEach(f=>run.f[f] = (run.f[f] || 0) + bal(o.f[f] || {})); }
+    if (m >= (s.pgFrom || cur)) rows.push({ m, ...o.all, bal: bal(o.all), milk: m >= cur ? run.all : null,
+      f: Object.fromEntries(fids.map(f=>[f, { bal: bal(o.f[f] || {}), milk: m >= cur ? run.f[f] : null }])) });
+  }
+  return { rows, milk0, fids, cur };
+}
+function pgBalHtml(){
+  const B = pgBalance(), s = lsState, sg = n => n > 0 ? `<b style="color:var(--s0)">+${n}</b>` : n < 0 ? `<b style="color:var(--s4)">${n}</b>` : "0", z = n => n || "";
+  const tot = k => B.rows.reduce((a, r)=>a + (r[k] || 0), 0), lastMilk = B.rows.filter(r=>r.milk!=null).pop()?.milk;
+  const head = `<tr><th>Mes</th><th>Partos</th><th>Vacas</th><th>Novillas</th><th>Secados</th><th>Ventas</th><th>Balance</th><th>En ordeño</th></tr>`;
+  const body = B.rows.map(r=>`<tr><td>${pgMonName(r.m)}</td><td><b>${z(r.p)}</b></td><td>${z(r.pv)}</td><td>${z(r.pn)}</td><td><b>${z(r.sc)}</b></td><td>${z(r.dc)}</td><td>${sg(r.bal)}</td><td><b>${r.milk ?? "—"}</b></td></tr>`).join("");
+  const totR = `<tr style="font-weight:800"><td>Total</td><td>${tot("p")}</td><td>${tot("pv")}</td><td>${tot("pn")}</td><td>${tot("sc")}</td><td>${tot("dc")}</td><td>${sg(tot("bal"))}</td><td>${lastMilk ?? "—"}</td></tr>`;
+  const fs = B.fids.length > 1 ? lsFarmList().filter(f=>B.fids.includes(f.id)) : [];
+  const perFarm = fs.length ? `<div style="margin-top:10px"><b>Por finca</b> <span class="sub">(balance · en ordeño al final del mes)</span></div>
+    <div class="gnwrap"><table style="width:100%"><tr><th>Mes</th>${fs.map(f=>`<th colspan="2">${esc(farmLabel(f))}</th>`).join("")}</tr>
+      <tr><td class="sub">Hoy</td>${fs.map(f=>`<td></td><td>${B.milk0.f[f.id] || 0}</td>`).join("")}</tr>
+      ${B.rows.map(r=>`<tr><td>${pgMonName(r.m)}</td>${fs.map(f=>`<td>${sg(r.f[f.id].bal)}</td><td>${r.f[f.id].milk ?? "—"}</td>`).join("")}</tr>`).join("")}</table></div>` : "";
+  const diff = lastMilk!=null ? lastMilk - B.milk0.all : null;
+  return `<div style="margin-top:10px;font-size:16px">En ordeño hoy: <b>${B.milk0.all}</b>${diff!=null ? ` → <b>${lastMilk}</b> en ${pgMonName(B.rows[B.rows.length - 1].m)} (${sg(diff)}, ${diff > 0 ? "crece" : diff < 0 ? "baja" : "igual"})` : ""}</div>
+    <div class="gnwrap"><table style="width:100%">${head}<tr><td class="sub">Hoy</td><td colspan="6"></td><td><b>${B.milk0.all}</b></td></tr>${body}${totR}</table></div>
+    <div class="sub" style="margin-top:4px">Balance = partos (vacas + novillas) − secados − ventas/descartes programados de vacas en ordeño. En ordeño = las de hoy + el balance de cada mes. Lo atrasado va en ${pgMonName(B.cur)}. No cuenta abortos, muertes ni ventas sin programar. Solo cuenta las preñadas de hoy: sirve bien hasta unos 7 meses (las que se preñen después secan más adelante).${s.pgFrom < B.cur ? " Los meses pasados no se proyectan." : ""}</div>
+    ${perFarm}
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn ghost" id="lsPgBalShare">📤 Compartir</button><button class="btn" id="lsPgXls">📊 Descargar Excel</button></div>`;
 }
 function pgMonths(){ const out = []; for (let m = lsState.pgFrom; m <= lsState.pgTo && out.length < 36; m = pgYm(m, 1)) out.push(m); return out; }
 const pgFarmOf = x => { const f = lsFarmList().find(f=>f.id===(x.c.farm_id ?? lsState.farm)); return f ? farmLabel(f) : ""; };
@@ -8377,12 +8421,14 @@ function pgHtml(rowsAll, rows){
   const det = rows.map(x=>{ const m = pgBucket(x), sep = m!==lastM && !s.pgMonth ? `<tr><td colspan="${cols.length}" style="background:var(--bg);font-weight:800">${pgMonName(m)} · ${(by[m] || []).length}</td></tr>` : ""; lastM = m;
     return sep + `<tr>${cols.map(([h, f, t], i)=>i===0 ? `<td><button class="lnk" data-cow="${esc(x.c.id)}">${esc(x.c.id)}</button></td>`
       : `<td>${cell(f(x), t)}${t==="d" && f(x)===pgDate(x) && pgLate(x) ? ` <b style="color:var(--s4)">atrasada</b>` : ""}</td>`).join("")}</tr>`; }).join("");
-  const quick = [[3, "3 meses"], [6, "6 meses"], [12, "12 meses"]];
-  return `<div class="chips sm ckpan" style="padding:0;margin-top:8px"><div class="chips sm">
-      <button class="${sec ? "" : "on"}" data-lspg="parto">🐄 Partos</button><button class="${sec ? "on" : ""}" data-lspg="secar">🌙 Secados</button></div></div>
+  const quick = [[3, "3 meses"], [6, "6 meses"], [12, "12 meses"]], md = s.pgMode || "parto";
+  const top = `<div class="chips sm ckpan" style="padding:0;margin-top:8px"><div class="chips sm">
+      ${[["parto", "🐄 Partos"], ["secar", "🌙 Secados"], ["bal", "📈 Partos − secados"]].map(([k, t])=>`<button class="${md===k ? "on" : ""}" data-lspg="${k}">${t}</button>`).join("")}</div></div>
     <div class="row" style="align-items:center;margin-top:8px;gap:6px"><span class="sub" style="flex:none">Desde</span><input type="month" id="lsPgFrom" value="${s.pgFrom}">
       <span class="sub" style="flex:none">hasta</span><input type="month" id="lsPgTo" value="${s.pgTo}"></div>
-    <div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${quick.map(([n, t])=>`<button class="${s.pgTo===pgYm(s.pgFrom, n - 1) ? "on" : ""}" data-lspr="${n}">${t}</button>`).join("")}</div></div>
+    <div class="chips sm ckpan" style="padding:0;margin-top:6px"><div class="chips sm">${quick.map(([n, t])=>`<button class="${s.pgTo===pgYm(s.pgFrom, n - 1) ? "on" : ""}" data-lspr="${n}">${t}</button>`).join("")}</div></div>`;
+  if (md==="bal") return top + pgBalHtml();
+  return top + `
     <div class="gnwrap"><table style="width:100%">${head}${body}${tot}</table></div>
     ${nLate ? `<div class="sub" style="margin-top:4px;color:var(--s4)">⚠️ ${nLate} atrasada${nLate===1 ? "" : "s"} (${sec ? "secado" : "parto"} antes de este mes, sin registrar): van en ${pgMonName(today().slice(0, 7))}.</div>` : ""}
     <div class="sub" style="margin-top:4px">${s.pgMonth ? `Viendo solo <b>${pgMonName(s.pgMonth)}</b> · <button class="lnk" data-lspm="${s.pgMonth}">ver todos los meses</button>` : "Toca un mes para ver solo esas."}</div>
@@ -8391,7 +8437,20 @@ function pgHtml(rowsAll, rows){
 }
 async function pgXls(){
   let X; try{ X = await mtLoadXlsx(); }catch(e){ return toast("Se necesita señal la primera vez para armar el Excel"); }
-  const s = lsState, rows = lsView(lsCompute()), cols = pgCols();
+  const s = lsState;
+  if (s.pgMode==="bal"){
+    const B = pgBalance(), fs = B.fids.length > 1 ? lsFarmList().filter(f=>B.fids.includes(f.id)) : [];
+    const data = [["Mes", "Partos", "Vacas", "Novillas", "Secados", "Ventas/descartes", "Balance", "En ordeño", ...fs.flatMap(f=>[`Balance ${farmLabel(f)}`, `En ordeño ${farmLabel(f)}`])],
+      ["Hoy", "", "", "", "", "", "", B.milk0.all, ...fs.flatMap(f=>["", B.milk0.f[f.id] || 0])],
+      ...B.rows.map(r=>[pgMonName(r.m), r.p || 0, r.pv || 0, r.pn || 0, r.sc || 0, r.dc || 0, r.bal, r.milk ?? "", ...fs.flatMap(f=>[r.f[f.id].bal, r.f[f.id].milk ?? ""])])];
+    const ws = X.utils.aoa_to_sheet(data); ws["!cols"] = data[0].map(h=>({ wch:Math.max(9, h.length + 2) }));
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Partos - secados");
+    const name = `Partos - secados ${lsFarmName()} ${s.pgFrom} a ${s.pgTo}.xlsx`;
+    const file = new File([X.write(wb, { bookType:"xlsx", type:"array" })], name, { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    return;
+  }
+  const rows = lsView(lsCompute()), cols = pgCols();
   const toD = v => { if (!v) return null; const [y, m, d] = v.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
   const data = [["Mes", ...cols.map(c=>c[0])], ...rows.map(x=>[pgMonName(pgBucket(x)) + (pgLate(x) ? " (atrasada)" : ""),...cols.map(([, f, t])=>{ const v = f(x); return t==="d" ? toD(v) : v ?? ""; })])];
   const ws = X.utils.aoa_to_sheet(data, { cellDates:true, dateNF:"dd/mm/yyyy" });
@@ -8455,6 +8514,9 @@ $("lsBody").addEventListener("click", async e=>{
   if (q("data-lspr")){ pgRange(); s.pgTo = pgYm(s.pgFrom, +q("data-lspr") - 1); s.pgMonth = null; return renderListas(); }
   if (q("data-lspm")){ const m = q("data-lspm"); s.pgMonth = s.pgMonth===m ? null : m; return renderListas(); }
   if (t.id==="lsPgXls"){ t.disabled = true; await pgXls(); t.disabled = false; return; }
+  if (t.id==="lsPgBalShare"){ const B = pgBalance();
+    const txt = `Partos − secados · ${lsFarmName()} · ${fmt(today())}\nEn ordeño hoy: ${B.milk0.all}\n` + B.rows.map(r=>`${pgMonName(r.m)}: partos ${r.p || 0} (vacas ${r.pv || 0}, novillas ${r.pn || 0}) · secados ${r.sc || 0}${r.dc ? ` · ventas ${r.dc}` : ""} · balance ${r.bal > 0 ? "+" : ""}${r.bal}${r.milk!=null ? ` · en ordeño ${r.milk}` : ""}`).join("\n");
+    try{ if (navigator.share) await navigator.share({ text:txt }); else { await navigator.clipboard.writeText(txt); toast("Copiado: pégalo en WhatsApp"); } }catch(err){} return; }
   if (q("data-lso")){ s.ord = q("data-lso"); return renderListas(); }
   if (q("data-lsp")!=null){ s.pen = q("data-lsp"); return renderListas(); }
   if (t.id==="lsReload"){ await lsLoad(true); return renderListas(); }
