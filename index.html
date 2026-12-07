@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612061828"></script>
-<script src="clientes.js?v=202612061828"></script>
+<script src="config.js?v=202612061905"></script>
+<script src="clientes.js?v=202612061905"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -5599,9 +5599,12 @@ async function rqExec(){
     if (sinToro.length) return err(`Falta el toro de: ${sinToro.map(c=>c.id).join(", ")}.`);
     const otro = cows.map(c=>[c, rqSug(c)]).filter(([c, g])=>g?.bull && bullOf(c)!==g.bull);
     if (otro.length && !confirm(`Estas vacas van con un toro distinto al sugerido:\n${otro.map(([c, g])=>`${c.id}: sugerido ${g.bull} (${g.why}) → va con ${bullOf(c)}`).join("\n")}\n\n¿Guardar así?`)) return;
-    const codes = [...new Set(cows.map(bullOf))];
-    const { data:bx } = await sb.from("bulls").select("code").in("code", codes);
-    const bad = codes.filter(x=>!(bx||[]).some(b=>b.code===x));
+    // válidos: los de la lista de toros (pajillas + usados en servicios recientes, aunque no estén creados: toros de
+    // Interherd en clientes, Juan 06/12/2026) o los que existen en bulls; igual que el servicio individual
+    const known = new Set((rq.opts?.bulls || []).map(b=>b.code));
+    const codes = [...new Set(cows.map(bullOf))], ask = codes.filter(x=>!known.has(x));
+    const { data:bx } = ask.length ? await sb.from("bulls").select("code").in("code", ask) : { data:[] };
+    const bad = ask.filter(x=>!(bx||[]).some(b=>b.code===x));
     if (bad.length) return err(`El toro ${bad.join(", ")} no existe. Revisa el código.`);
     const strawsOf = c => +((d.sw || {})[c.id] || d.straws || 1);
     // ¿ya tienen servicio? el mismo día no se repite; a 1–3 días se pregunta
@@ -5801,12 +5804,13 @@ function renderToros(){
   const s = trState, d = trData, reg = canDo("toros_registrar");
   if (!d){ $("trBody").innerHTML = `<div class="card"><div class="empty">Abre Toros y semen una vez con señal.</div></div>`; return; }
   if (d.err){ $("trBody").innerHTML = `<div class="card"><div class="empty">${esc(d.err)}</div></div>`; return; }
-  const tabs = [["inv","Inventario"], ...(reg ? [["in","Ingreso"],["mv","Traslado"]] : []), ["bulls","Toros"], ...(window.MKC ? [] : [["sv","🐂 Servicios"]])];
+  const tabs = [["inv","Inventario"], ...(reg ? [["in","Ingreso"],["mv","Traslado"],["cnt","🔢 Conteo"]] : []), ["bulls","Toros"], ...(window.MKC ? [] : [["sv","🐂 Servicios"]])];
   if (!tabs.some(t=>t[0]===s.tab)) s.tab = "inv";
   let h = `<div class="sheet" style="padding:0;background:none;max-height:none;margin-bottom:12px">${seg("trT", tabs, s.tab)}</div>`;
   if (s.tab==="inv") h += trInvHtml();
   if (s.tab==="in") h += trInHtml();
   if (s.tab==="mv") h += trMoveHtml();
+  if (s.tab==="cnt") h += trCntHtml();
   if (s.tab==="bulls") h += trBullsHtml();
   if (s.tab==="sv") h += trSvHtml();
   $("trBody").innerHTML = h;
@@ -5869,6 +5873,37 @@ function trMoveHtml(){
     <div class="err" id="trErr"></div>
     <button class="btn" id="trMvSave" style="margin-top:12px">Guardar traslado</button></div>`;
 }
+// ── 🔢 Conteo de pajillas por termo (Juan 06/12/2026): se escribe lo que hay y se guarda un "ajuste" por toro con la
+// diferencia (semen_moves kind ajuste, to_tank = termo, straws + o −). Los toros sin número no se tocan; para dejar uno en 0, escribe 0.
+let trCnt = { tank:null, date:null, q:{}, extra:[] };
+function trCntRows(){
+  const t = trCnt.tank, st = (trData?.stock || []).filter(x=>x.tank===t && +x.straws).map(x=>x.bull_code);
+  return [...new Set([...st, ...trCnt.extra])].map(code=>({ code, b:trBull(code) || {}, sys:trStock(t, code) }))
+    .sort((a, b)=>(b.b.sexed ? 1 : 0) - (a.b.sexed ? 1 : 0) || byNumTxt(a.code, b.code));
+}
+function trCntHint(r){
+  const v = trCnt.q[r.code]; if (v==null || v==="") return `en el sistema <b>${r.sys}</b>`;
+  const d = +v - r.sys;
+  return `en el sistema <b>${r.sys}</b> · ${d ? `ajuste <b style="color:var(${d > 0 ? "--s0" : "--s4"})">${d > 0 ? "+" : ""}${d}</b>` : "✓ cuadra"}`;
+}
+function trCntHtml(){
+  const tanks = trData?.tanks || []; if (!trCnt.tank || !tanks.some(t=>t.code===trCnt.tank)) trCnt.tank = tanks[0]?.code;
+  const rows = trCntRows(), n = rows.filter(r=>trCnt.q[r.code]!=null && trCnt.q[r.code]!=="").length;
+  return `<div class="card sheet hsform" style="max-height:none"><b>🔢 Conteo de pajillas</b>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div><label>Termo</label><select id="trCTank">${trTankOpts(trCnt.tank)}</select></div>
+      <div><label>Fecha</label><input id="trCDate" type="date" value="${trCnt.date || today()}" max="${today()}" style="min-width:0"></div></div>
+    <div class="sub" style="margin-top:6px">Escribe cuántas pajillas hay de cada toro. Se guarda la diferencia como ajuste. Los que dejes vacíos no se tocan; si un toro ya no tiene, escribe 0.</div></div>
+    <div class="card">${rows.map(r=>`<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)">
+        <div style="flex:1;min-width:0"><b style="font-size:16px">${esc(r.code)}</b> ${esc(r.b.name || "")}${r.b.sexed ? ` <span class="tag">♀</span>` : ""}
+          <div class="sub" data-trch="${esc(r.code)}">${trCntHint(r)}</div></div>
+        <input type="number" inputmode="numeric" min="0" data-trcq="${esc(r.code)}" value="${esc(trCnt.q[r.code] ?? "")}" placeholder="hay" style="width:86px;flex:none;font-size:18px;text-align:center"></div>`).join("")
+      || `<div class="empty">Este termo no tiene pajillas registradas. Agrega los toros que encuentres.</div>`}
+      <div class="row" style="gap:8px;margin-top:10px;align-items:center"><input id="trCAdd" list="trBulls" placeholder="＋ Otro toro que está en el termo" autocapitalize="characters" style="text-transform:uppercase">${trBullList()}
+        <button class="btn ghost" id="trCAddBtn" style="width:auto;flex:none">Agregar</button></div></div>
+    <div class="err" id="trErr"></div>
+    <button class="btn" id="trCSave" style="margin-bottom:12px;font-size:18px;padding:14px" ${n ? "" : "disabled"}>💾 Guardar conteo${n ? ` · ${n} toro${n===1 ? "" : "s"}` : ""}</button>`;
+}
 // toros que tiene el termo de origen (para escoger rápido)
 function trMvRefresh(){
   const from = $("trMvFrom")?.value; if (!from) return;
@@ -5928,10 +5963,21 @@ async function trSaveBull(code, vals, isNew){
 function trWire(){
   const body = $("trBody"), err = m => { const e = $("trErr"); if (e) e.textContent = m; };
   const permErr = e => /row-level|permission/i.test(e.message) ? "No tienes permiso para registrar semen." : "No se pudo guardar: " + e.message;
+  // conteo: al escribir solo se cambia el aviso de esa fila y el botón (el teclado no se cierra)
+  body.addEventListener("input", e=>{
+    const code = e.target.dataset?.trcq; if (code==null) return;
+    trCnt.q[code] = e.target.value;
+    const r = trCntRows().find(x=>x.code===code), h = body.querySelector(`[data-trch="${CSS.escape(code)}"]`); if (r && h) h.innerHTML = trCntHint(r);
+    const n = trCntRows().filter(x=>trCnt.q[x.code]!=null && trCnt.q[x.code]!=="").length, b = $("trCSave");
+    if (b){ b.disabled = !n; b.textContent = `💾 Guardar conteo${n ? ` · ${n} toro${n===1 ? "" : "s"}` : ""}`; }
+  });
   body.addEventListener("change", e=>{
     const t = e.target;
     if (t.name==="trT"){ trState.tab = t.value; trState.edit = null; return renderToros(); }
     if (t.name==="trA"){ trState.all = t.value; return renderToros(); }
+    if (t.id==="trCTank"){ if (Object.values(trCnt.q).some(v=>v!=="" && v!=null) && !confirm("Cambiar de termo borra los números que escribiste. ¿Seguir?")){ t.value = trCnt.tank; return; }
+      trCnt = { tank:t.value, date:trCnt.date, q:{}, extra:[] }; return renderToros(); }
+    if (t.id==="trCDate"){ trCnt.date = t.value || today(); return; }
     if (t.dataset.trsv){ const [tank, code, n] = t.dataset.trsv.split("|"), cur = new Set(trSvOf(tank, code)), k = +n;
       t.checked ? cur.add(k) : cur.delete(k); trSvSave(tank, code, [...cur].sort((a, b)=>a - b)).then(()=>renderToros()); return; }
     if (t.id==="trMvFrom"){
@@ -5982,6 +6028,26 @@ function trWire(){
       t.disabled = false;
       if (er) return err(permErr(er));
       toast(`Toro ${code} guardado ✓`); trState.edit = null; trState.q = code; await trLoad(); return renderToros();
+    }
+    if (t.id==="trCAddBtn"){
+      const code = $("trCAdd").value.trim().toUpperCase(); if (!code) return;
+      if (!trBull(code)) return err(`El toro ${code} no está creado. Créalo en la pestaña Toros (o con un Ingreso).`);
+      if (!trCnt.extra.includes(code)) trCnt.extra.push(code); err(""); return renderToros(); }
+    if (t.id==="trCSave"){
+      const tank = trCnt.tank, date = trCnt.date || today();
+      const rows = trCntRows().filter(r=>trCnt.q[r.code]!=null && trCnt.q[r.code]!=="").map(r=>({ ...r, q:+trCnt.q[r.code], d:+trCnt.q[r.code] - r.sys }));
+      if (rows.some(r=>!(r.q >= 0) || !Number.isInteger(r.q))) return err("Revisa los números: deben ser enteros de 0 en adelante.");
+      const ch = rows.filter(r=>r.d);
+      if (!ch.length){ toast(`✓ ${tank}: todo cuadra, no hay nada que ajustar`); trCnt.q = {}; trCnt.extra = []; return renderToros(); }
+      if (!confirm(`¿Guardar el conteo de ${tank} del ${fmt(date)}?\n\n${rows.map(r=>`${r.code}: hay ${r.q} (sistema ${r.sys}${r.d ? `, ajuste ${r.d > 0 ? "+" : ""}${r.d}` : ", cuadra"})`).join("\n")}`)) return;
+      if (!navigator.onLine) return err("Necesitas señal para guardar.");
+      t.disabled = true;
+      const { error } = await sb.from("semen_moves").insert(ch.map(r=>({ client_id:trUid(), move_date:date, kind:"ajuste", bull_code:r.code,
+        straws:r.d, to_tank:tank, notes:`Conteo: hay ${r.q} (sistema ${r.sys})` })));
+      t.disabled = false;
+      if (error) return err(permErr(error));
+      toast(`Conteo de ${tank} guardado ✓ (${ch.length} ajuste${ch.length===1 ? "" : "s"})`);
+      trCnt.q = {}; trCnt.extra = []; await trLoad(); trState.tab = "cnt"; renderToros(); trNegBadge(); return;
     }
     if (t.id==="trInSave"){
       const code = $("trInCode").value.trim().toUpperCase(), name = $("trInName").value.trim().toUpperCase();
