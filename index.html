@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612061905"></script>
-<script src="clientes.js?v=202612061905"></script>
+<script src="config.js?v=202612081125"></script>
+<script src="clientes.js?v=202612081125"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -10729,13 +10729,27 @@ async function initFin(){
     "{lbl:'Nos cuesta un litro', val:pesos(c.costL)+' /L', d:deltaHtml(c.costL,P('costL'),false), note:'Costo de producción ÷ litros vendidos', path:[]},\n    "
     + "{lbl:'Nos queda por litro', val:pesos(c.price-c.costL)+' /L', d:deltaHtml(c.price-c.costL, p ? p.price-p.costL : null, true), note:'Precio − costo · solo leche, sin otros ingresos', path:[]},\n    "
     + anchor);
+  // Buscar facturas (Juan 08/12/2026: en el celular se bloqueaba): sin búsqueda no se arma la tabla de 300 movimientos
+  // (16.000 px de alto); la tabla sale al escribir o escoger un grupo
+  if (html.includes("function renderSearch(") && html.includes("</body>")) html = html.replace(/<\/body>(?![\s\S]*<\/body>)/, `<script>(function(){
+    var orig = renderSearch;
+    renderSearch = function(){ var q = document.getElementById('q').value.trim();
+      if (!q && !qSel.value){ qResults = []; document.getElementById('qSum').innerHTML = 'Escribe un proveedor, producto, cuenta o número de factura (o escoge un grupo) para buscar.'; document.getElementById('qTable').innerHTML = ''; return; }
+      return orig(); };
+  })();<\/script></body>`);
   box.innerHTML = finTabs() + `<iframe id="finFrame" title="Dashboard financiero" scrolling="no" style="width:100%;border:0;border-radius:14px;background:#fff;height:calc(100vh - 160px);height:calc(100dvh - 160px);display:block"></iframe>`;
   // el marco crece hasta el alto del tablero: se baja con toda la página (antes el marco tenía alto fijo y en el celular
   // la barra de filtros pegada + la cabecera dejaban un pedazo pequeño para las gráficas · Juan 28/11/2026)
   const fr = $("finFrame");
   fr.addEventListener("load", ()=>{
     try{
-      const d = fr.contentDocument, fit = () => { const h = Math.max(d.documentElement.scrollHeight, d.body?.scrollHeight || 0); if (h > 0) fr.style.height = h + "px"; };
+      // mientras se escribe en el tablero (buscador) el marco no cambia de alto: en el celular eso hacía saltar la página y no dejaba escribir
+      const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(d.activeElement?.tagName || "");
+      const d = fr.contentDocument, fit = () => { if (typing() || !d.body) return;
+        // alto del contenido (no scrollHeight: nunca baja del alto del marco, y al pasar a una pestaña corta quedaba un espacio en blanco enorme)
+        const h = Math.ceil(d.body.getBoundingClientRect().bottom + (parseFloat(d.defaultView.getComputedStyle(d.body).marginBottom) || 0)) + 8;
+        if (h > 50) fr.style.height = h + "px"; };
+      d.addEventListener("focusout", ()=>setTimeout(fit, 50));
       fit(); [300, 1000, 2500].forEach(t=>setTimeout(fit, t));
       if (window.ResizeObserver && d.body) new ResizeObserver(fit).observe(d.body);
     }catch(e){ /* si no se puede leer el tablero, queda el alto fijo de antes */ }
@@ -12490,13 +12504,16 @@ function ckClassify(c, ev, D){
   const dx = ev.filter(e=>e.d > sv.d && e.d <= D && ["ultrasound","preg_check","embryo_loss","abortion"].includes(e.t));
   const last = dx[dx.length-1], g = days(sv.d, D);
   if (last && ckIsEmpty(last)) return { ...exrep("Vacía tras servicio " + fmt(sv.d)), heifer:!C };
-  if (last && /^dudoso/i.test(last.r||"")) return { cat:"REPETIR", stage: ckStageOf(days(sv.d, last.d)), g, sv, last };
+  // dudoso: se repite la misma etapa; si todavía no tiene ninguna confirmación, es la ECO1 (primera etapa prendida)
+  if (last && /^dudoso/i.test(last.r||"")) return { cat:"REPETIR", stage: dx.some(ckIsPos) ? ckStageOf(days(sv.d, last.d)) : (ST[0]?.[0] || "ECO1"), g, sv, last };
   const done = new Set(dx.filter(ckIsPos).map(e=>ckStageOfEv(e, sv.d)));
   const order = ST.map(s=>s[0]);
   const top = Math.max(-1, ...[...done].map(s=>order.indexOf(s)));
   // la etapa más avanzada que ya le toca (si se atrasó varias, va directo a la última)
   const due = ST.slice(top+1).filter(s=>g >= s[1]);
-  const nxt = due[due.length-1];
+  // sin ninguna confirmación desde el servicio: la primera SIEMPRE es ECO1 (la primera etapa prendida), así tenga 70 días
+  // (Juan 08/12/2026: esas son las que cuentan para la cuota de preñez nueva; no puede saltar a ECO2 o DPR)
+  const nxt = top < 0 ? due[0] : due[due.length-1];
   // ya tiene ECO2 pero todavía no alcanza para DPR (menos de 56 días): vuelve a ECO2 en este chequeo
   // (Juan: así quede con dos ECO2), si la última ECO2 fue hace una semana o más
   if (!nxt && order.includes("ECO2") && top===order.indexOf("ECO2") && g < (ST.find(s=>s[0]==="DPR") || [0, Infinity])[1]){
@@ -12805,6 +12822,7 @@ function ckCard(id, list){
       ${big(lastM ? (+lastM[1]).toFixed(1) : "—", "Última leche kg", lastM ? fmt(lastM[0]) : "")}
       ${big(p305 ? p305.kg305.toLocaleString("es-CO") : "—", "305 d proyectada kg", p305?.early ? "estimado (antes del pico)" : "")}
       ${big(p305?.lact ? p305.lact.toLocaleString("es-CO") : "—", "Lactancia total kg", p305?.lact ? `secado ~${fmt(preg)} · ${p305.dryDel} d` : "sin fecha de secado (no preñada)")}
+      ${window.MKC ? big(c.ln != null ? +c.ln : calv.length, "Partos", C ? "" : "novilla") : ""}
     </div>
     ${hist.length ? `<div class="sub" style="margin-top:6px">Últimos: ${hist.map(e=>`${fmt(e.d)} ${esc(EV[e.t]||e.t)} ${esc(noSex(e.r)||"")}`).join(" · ")}</div>` : ""}
     ${cat && !r.up ? `<div class="chips sm" style="margin-top:8px;align-items:center"><span class="sub" style="margin-right:4px">Cambiar examen:</span>${ckExamOpts(cat).map(x=>`<button class="${x===cat ? "on" : ""}" data-setcat="${x}">${esc(ckName(x, ckData?.farm))}</button>`).join("")}</div>` : ""}
