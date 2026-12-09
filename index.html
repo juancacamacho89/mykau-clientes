@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612081125"></script>
-<script src="clientes.js?v=202612081125"></script>
+<script src="config.js?v=202612091215"></script>
+<script src="clientes.js?v=202612091215"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -116,7 +116,7 @@ svg text{fill:var(--muted);font-size:11px}
 .apps.edit .appicon .badge{display:none}
 .apps .appicon.drag{opacity:.35}
 @keyframes wig{from{transform:rotate(-2.5deg)}to{transform:rotate(2.5deg)}}
-.homesearch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;
+.homesearch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom) - var(--vvfix, 0px));display:flex;align-items:center;gap:6px;
   background:var(--card);border:1px solid var(--line);border-radius:22px;padding:0 14px;width:min(240px,70vw);box-shadow:0 4px 14px rgba(0,0,0,.15)}
 .homesearch input{border:0;background:none;padding:10px 0;font-size:16px}
 .homesearch input:focus{outline:none}
@@ -185,7 +185,7 @@ svg text{fill:var(--muted);font-size:11px}
 .mkbar div{flex:1;font-size:13px}
 .mkbar b{font-size:16px}
 /* menú de abajo (Juan 30/11/2026): Inicio · Mis vacas · Reportes · Registros */
-.bnav{position:fixed;left:0;right:0;bottom:0;z-index:800;display:flex;justify-content:space-around;background:var(--accent);
+.bnav{position:fixed;left:0;right:0;bottom:calc(0px - var(--vvfix, 0px));z-index:800;display:flex;justify-content:space-around;background:var(--accent);
   padding:6px 4px calc(6px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.25)}
 .bnav a{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;color:rgba(255,255,255,.78);text-decoration:none;font-size:11px;padding:3px 0}
 .bnav a .ic{font-size:21px;line-height:1.1}
@@ -263,7 +263,7 @@ details.lac td{padding:6px 8px}
 /* Registro de servicios y celos */
 .addbar{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 6px}
 .addbar button{flex:1;border:1px dashed var(--accent);background:var(--soft);color:var(--accent);border-radius:10px;padding:10px;font-weight:700;cursor:pointer;font-size:15px}
-.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:1500}
+.sheet-bg{position:fixed;inset:0;bottom:calc(0px - var(--vvfix, 0px));background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:1500}
 .leaflet-container{z-index:0;isolation:isolate}   /* el mapa (capas 400–1000 de Leaflet) no se atraviesa sobre los formularios */
 .sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));
   max-height:92vh;overflow:auto}
@@ -347,7 +347,7 @@ details.lac td{padding:6px 8px}
 .psfar .pscow svg{width:18px;height:13px}
 .psnear .pscow svg{width:40px;height:28px;margin:-5px 0 0 -7px}
 .psfit{background:#fff;color:#1b2430;border:2px solid rgba(0,0,0,.25);border-radius:6px;padding:4px 8px;font-weight:700;font-size:13px;cursor:pointer}
-.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--card);
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom) - var(--vvfix, 0px));transform:translateX(-50%);background:var(--ink);color:var(--card);
   padding:10px 16px;border-radius:20px;font-size:14px;font-weight:600;z-index:1600;max-width:90vw;text-align:center}
 .ivtabs .seg label span{padding-left:4px;padding-right:4px;font-size:13px}
 .ivt td{white-space:normal}
@@ -777,6 +777,137 @@ document.addEventListener("click", e=>{
 });
 const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = d => { if (!d) return "—"; const [y,m,dd]=String(d).slice(0,10).split("-"); return `${dd}/${m}/${y.slice(2)}`; };
+// ── iPhone (iOS 26): al cerrar el teclado la pantalla queda "más corta" (innerHeight no vuelve) y el menú de abajo
+//    se queda flotando a media pantalla (Juan 09/12/2026). Se corrige con --vvfix = lo que falta hasta el borde real.
+(()=>{ const vv = window.visualViewport; if (!vv) return;
+  const fix = () => { const gap = Math.round(vv.height + vv.offsetTop - window.innerHeight);
+    document.documentElement.style.setProperty("--vvfix", (gap > 2 && vv.scale < 1.05 ? gap : 0) + "px"); };
+  const later = () => { fix(); [60, 250, 600].forEach(t=>setTimeout(fix, t)); };
+  vv.addEventListener("resize", later); vv.addEventListener("scroll", fix);
+  window.addEventListener("resize", later); window.addEventListener("orientationchange", later); window.addEventListener("pageshow", later);
+  document.addEventListener("visibilitychange", later);
+  // al salir de un campo de texto: un "empujón" para que el iPhone recalcule el alto de la pantalla
+  document.addEventListener("focusout", ()=>setTimeout(()=>{ window.scrollTo(window.scrollX, window.scrollY); later(); }, 80));
+  later(); })();
+// ── Preñez de otro servicio (Juan 09/12/2026; caso 333: servida 10/10 y 07/11, en el chequeo 60 días = del 10/10) ──
+// El servicio de después NO se borra (la pajilla sí se usó y sigue descontada): queda con details.no_preg y la app no lo toma
+// para días de preñez, parto, secado ni chequeo. Al cargar, esos servicios pasan a event_type "service_np" (npFix).
+let NP = null;
+const npSet = () => NP ||= new Set(jget("npSv", []));
+async function npLoad(){ if (!navigator.onLine) return; try{
+  const { data, error } = await sb.from("cow_events").select("cow_id,event_date").eq("event_type", "service").eq("details->>no_preg", "true").limit(5000);
+  if (!error){ NP = new Set(data.map(x=>x.cow_id + "|" + x.event_date)); jset("npSv", [...NP]); } }catch(e){} }
+const npFix = rows => { const st = npSet(); if (st.size) (rows || []).forEach(r=>{ if (r.event_type==="service" && st.has(r.cow_id + "|" + r.event_date)) r.event_type = "service_np"; }); return rows; };
+const npQ = q => npLoad().then(q).then(r=>{ npFix(r?.data); return r; });
+function npOpen(cow, svs, done){
+  if (svs.length < 2) return;
+  const cur = [...svs].reverse().find(x=>!x.np) || svs[svs.length - 1];
+  const bg = document.createElement("div"); bg.className = "sheet-bg";
+  bg.innerHTML = `<form class="sheet" autocomplete="off"><h3>¿De qué servicio es la preñez? · ${esc(cow)}</h3>
+    <div class="sub">Solo para el caso raro en que la vaca ya estaba preñada y la volvieron a servir. Los servicios de después no se borran (la pajilla queda descontada) pero no cuentan para los días de preñez, el parto ni el chequeo.</div>
+    ${svs.map(x=>`<label style="display:flex;gap:10px;align-items:center;padding:10px 2px;border-top:1px solid var(--line)"><input type="radio" name="npSv" value="${x.d}" ${x===cur ? "checked" : ""} style="width:22px;height:22px;flex:none">
+      <span><b>${fmt(x.d)}</b>${x.b ? " · toro " + esc(x.b) : ""} <span class="sub">· hoy ${days(x.d, today())} d</span></span></label>`).join("")}
+    <div class="err" id="npErr"></div>
+    <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="btn ghost" data-npx>Cancelar</button><button class="btn" type="submit">Guardar</button></div></form>`;
+  document.body.appendChild(bg);
+  bg.addEventListener("click", e=>{ if (e.target===bg || e.target.closest("[data-npx]")) bg.remove(); });
+  bg.querySelector("form").addEventListener("submit", async e=>{ e.preventDefault();
+    const d = bg.querySelector("input[name=npSv]:checked")?.value, er = bg.querySelector("#npErr"), btn = bg.querySelector("button[type=submit]");
+    if (!d) return; if (!navigator.onLine) return er.textContent = "Necesitas señal para cambiarlo";
+    btn.disabled = true;
+    const { error } = await sb.rpc("set_preg_service", { p_cow:cow, p_date:d });
+    if (error){ btn.disabled = false; return er.textContent = "No se pudo: " + error.message; }
+    const st = npSet(); svs.forEach(x=>{ const k = cow + "|" + x.d; x.d > d ? st.add(k) : st.delete(k); }); jset("npSv", [...st]);
+    // lo que ya está descargado (Chequeo y Listas guardan los eventos como [vaca, fecha, tipo, …])
+    const tp = dd => svs.some(x=>x.d===dd) ? (dd > d ? "service_np" : "service") : null;
+    const fixT = t => { if (Array.isArray(t) && t[0]===cow && /^service/.test(t[2]) && tp(t[1])) t[2] = tp(t[1]); };
+    for (const f of jget("mkFarms", [])) for (const p of ["ckData:", "lsData:"]){ const pk = jget(p + f.id, null); if (pk?.ev){ pk.ev.forEach(fixT); jset(p + f.id, pk); } }
+    if (typeof lsData!=="undefined" && lsData?.ev) lsData.ev.forEach(fixT);
+    (typeof ckData!=="undefined" && ckData?.cows?.find(x=>x.id===cow)?.ev || []).forEach(x=>{ if (/^service/.test(x.t) && tp(x.d)) x.t = tp(x.d); });
+    bg.remove(); toast(`Preñez del servicio del ${fmt(d)} ✓`); done?.();
+  });
+}
+document.addEventListener("click", e=>{
+  const b = e.target.closest?.("[data-npsv]"); if (!b || typeof lastCowData==="undefined" || !lastCowData?.cow) return;
+  e.preventDefault(); e.stopPropagation();
+  const cow = lastCowData.cow.id;
+  npOpen(cow, b.dataset.npsv.split(",").map(x=>{ const [d, bb, n] = x.split("~"); return { d, b:bb, np:n==="1" }; }), ()=>openCow(cow));
+}, true);
+// ── Exportar (Juan 09/12/2026): en todos los módulos solo 📄 PDF y 📊 Excel, nada de "Compartir" ──
+// Cada lista se registra: XP[id] = { table: () => T, pdf?: async () => {}, xls?: async () => {} } (pdf / xls propios si ya existen)
+// T = { name, title, sub, head:[…], rows:[[…]], foot, sheet } · fila { sec:"texto" } = subtítulo (solo en el PDF)
+// celdas: texto, número o fecha "AAAA-MM-DD" (en Excel queda como fecha de verdad)
+const XP = {};
+const xpBtns = (id, st = "margin-top:10px") => `<div class="row" style="gap:8px;${st}"><button class="btn ghost" data-xp="${id}" data-xpk="pdf">📄 PDF</button><button class="btn" data-xp="${id}" data-xpk="xls">📊 Excel</button></div>`;
+const xpTxt = v => String(v ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+const xpIsD = v => typeof v==="string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const xpName = n => String(n).replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim();
+// en iPhone el archivo se abre con "Guardar en Archivos"; en Android y en el computador se descarga directo
+async function xpSave(file){
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) && navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:file.name }); return; }catch(e){ if (e?.name==="AbortError") return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+}
+async function xpXls(T){
+  let X; try{ X = await mtLoadXlsx(); }catch(e){ return toast("Se necesita señal la primera vez para armar el Excel"); }
+  const cell = v => { if (v==null || v==="") return null; if (typeof v==="number") return isFinite(v) ? v : null;
+    if (xpIsD(v)){ const [y, m, d] = v.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); }
+    const s = xpTxt(v); return /^-?[1-9]\d{0,8}$/.test(s) || s==="0" ? +s : s; };
+  const data = [T.head.map(xpTxt), ...T.rows.filter(Array.isArray).map(r=>T.head.map((_, i)=>cell(r[i])))];
+  const ws = X.utils.aoa_to_sheet(data, { cellDates:true, dateNF:"dd/mm/yyyy" });
+  ws["!cols"] = data[0].map((h, i)=>({ wch:Math.min(50, Math.max(6, h.length + 2, ...data.slice(1, 300).map(r=>r[i] instanceof Date ? 11 : String(r[i] ?? "").length + 1))) }));
+  if (data.length > 1) ws["!autofilter"] = { ref:X.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:data.length - 1, c:data[0].length - 1 } }) };
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, xpTxt(T.sheet || T.title || "Lista").replace(/[\[\]:*?\/\\]+/g, " ").slice(0, 31).trim() || "Lista");
+  await xpSave(new File([X.write(wb, { bookType:"xlsx", type:"array", cellDates:true })], xpName(T.name) + ".xlsx", { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+}
+// PDF de tabla: vertical u horizontal según el ancho, columnas a la medida, encabezado en cada hoja
+async function xpPdf(T){
+  let JsPDF; try{ JsPDF = await lsLoadJsPdf(); }catch(e){ return toast("Se necesita señal la primera vez para armar el PDF"); }
+  const P = v => xpTxt(xpIsD(v) ? v.split("-").reverse().join("/") : typeof v==="number" ? v.toLocaleString("es-CO") : v)
+    .replace(/[−–—]/g, "-").replace(/≥/g, ">=").replace(/≤/g, "<=").replace(/→/g, "->").replace(/…/g, "...").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\xFF]/g, "").replace(/\s+/g, " ").trim();
+  if (T.pdfCols) T = { ...T, head:T.pdfCols.map(i=>T.head[i]), rows:T.rows.map(r=>Array.isArray(r) ? T.pdfCols.map(i=>r[i]) : r) };
+  const head = T.head.map(P), rows = T.rows.map(r=>Array.isArray(r) ? head.map((_, i)=>P(r[i])) : { sec:P(r.sec) });
+  const FS = 8.5, PAD = 1.2, LH = FS * 1.2 * 0.3528;
+  let doc = new JsPDF({ unit:"mm", format:"a4", compress:true }); doc.setFontSize(FS);
+  const nat = head.map((h, i)=>{ doc.setFont("helvetica", "bold"); let w = Math.min(doc.getTextWidth(h), 28); doc.setFont("helvetica", "normal");
+    rows.slice(0, 500).forEach(r=>{ if (Array.isArray(r)) w = Math.max(w, doc.getTextWidth(r[i])); }); return Math.min(w + 2*PAD + 0.6, 90); });
+  const land = nat.reduce((a, b)=>a + b, 0) > 190;
+  if (land){ doc = new JsPDF({ unit:"mm", format:"a4", orientation:"landscape", compress:true }); }
+  doc.setLineHeightFactor(1.2);
+  const PW = land ? 297 : 210, PH = land ? 210 : 297, M = 10, AW = PW - 2*M;
+  let W = nat.slice();
+  for (let k = 0; k < 6; k++){ const tot = W.reduce((a, b)=>a + b, 0); if (tot <= AW) break;   // se encogen las columnas anchas (el texto se parte en líneas)
+    const fair = AW / W.length, small = W.reduce((a, x)=>a + (x <= fair ? x : 0), 0), big = W.reduce((a, x)=>a + (x > fair ? x : 0), 0);
+    W = W.map(x=>x > fair ? Math.max(fair, x * (AW - small) / big) : x); }
+  const tot = W.reduce((a, b)=>a + b, 0); W = W.map(x=>x * AW / tot);   // a lo ancho de la hoja
+  const now = new Date().toLocaleString("es-CO", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+  let y = 0, page = 0;
+  const thead = () => { doc.setFont("helvetica", "bold"); doc.setFontSize(FS); const ls = head.map((h, i)=>doc.splitTextToSize(h, W[i] - 2*PAD)), h = Math.max(...ls.map(l=>l.length)) * LH + 2;
+    let x = M; ls.forEach((l, i)=>{ doc.setFillColor(232, 232, 232); doc.rect(x, y, W[i], h, "FD"); doc.text(l, x + PAD, y + 3.6); x += W[i]; }); y += h; doc.setFont("helvetica", "normal"); };
+  const top = noHead => { if (page) doc.addPage(); page++;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(30, 110, 100); doc.text(doc.splitTextToSize(P(T.title || T.name), AW - 40)[0], M, M + 4);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(`${now} · Página ${page}`, PW - M, M + 4, { align:"right" });
+    y = M + 8; doc.setTextColor(60);
+    if (T.sub && page===1){ doc.setFontSize(9); doc.splitTextToSize(P(T.sub), AW).forEach(l=>{ y += 4; doc.text(l, M, y); }); y += 2; }
+    doc.setTextColor(0); doc.setDrawColor(150); doc.setLineWidth(0.15); if (!noHead) thead(); };
+  top(!Array.isArray(rows[0]));
+  rows.forEach(r=>{
+    if (!Array.isArray(r)){ if (y + 16 > PH - M) top(true); doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.text(r.sec, M, y + 5.5); y += 7.5; thead(); return; }
+    doc.setFontSize(FS); const ls = r.map((v, i)=>doc.splitTextToSize(v, W[i] - 2*PAD)), h = Math.max(1, ...ls.map(l=>l.length)) * LH + 1.8;
+    if (y + h > PH - M) top();
+    let x = M; ls.forEach((l, i)=>{ doc.rect(x, y, W[i], h); doc.text(l, x + PAD, y + 3.7); x += W[i]; }); y += h; });
+  if (T.foot){ doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.splitTextToSize(P(T.foot), AW).forEach(l=>{ if (y + 8 > PH - M) top(true); y += 5.5; doc.text(l, M, y); }); }
+  await xpSave(new File([doc.output("blob")], xpName(T.name) + ".pdf", { type:"application/pdf" }));
+}
+document.addEventListener("click", async e=>{
+  const b = e.target.closest?.("[data-xp]"); if (!b) return;
+  const x = XP[b.dataset.xp], k = b.dataset.xpk; if (!x || b.disabled) return;
+  b.disabled = true;
+  try{ if (x[k]) await x[k]();
+    else { const T = await x.table(); if (!T || !T.rows.some(Array.isArray)) toast("No hay datos para exportar"); else await (k==="pdf" ? xpPdf(T) : xpXls(T)); } }
+  catch(err){ console.error(err); toast("No se pudo armar el archivo: " + (err?.message || err)); }
+  finally{ b.disabled = false; }
+});
 const days = (a,b) => Math.round((new Date(b)-new Date(a))/864e5);
 // fecha local (no UTC: en Colombia después de las 7 pm UTC ya es "mañana")
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
@@ -1851,10 +1982,11 @@ function lactations(cow, events){
   return segs.map((s,i)=>{
     const num = i===0 ? L - n : (L >= n ? L - (n - i) : i);
     const services = s.events.filter(e=>e.event_type==="service");
+    const svp = services.filter(e=>!e.details?.no_preg);   // sin los marcados "no es el de la preñez" (ya estaba preñada)
     // el último positivo cuenta (si perdió una preñez y la volvieron a servir, vale la nueva)
     const pos = s.events.filter(isPositive).pop();
-    const fertile = pos ? services.filter(e=>e.event_date <= pos.event_date).pop() : null;
-    return { ...s, num, services, pos, fertile };
+    const fertile = pos ? svp.filter(e=>e.event_date <= pos.event_date).pop() : null;
+    return { ...s, num, services, svp, pos, fertile, cur:i===segs.length - 1 };
   }).filter(s=>s.calving || s.events.length);
 }
 
@@ -1972,7 +2104,7 @@ function projEvents(c, s){
   const eco = e => e.event_type==="ultrasound", dp = e => e.event_type==="preg_check";
   const stageOf = e => eco(e) ? (e.category==="ECO2" ? "ECO2" : "ECO1") : dp(e) ? (e.category==="DP5" ? "DP5" : e.category==="DPSEC" ? "DPSEC" : "DPR")
     : e.event_type==="repro_exam" ? "ECO1" : null;
-  const sv = s.services[s.services.length - 1]; if (!sv) return null;
+  const sv = (s.svp || s.services)[(s.svp || s.services).length - 1]; if (!sv) return null;
   // primer diagnóstico positivo después del último servicio
   const e1 = s.events.filter(e=>e.event_date >= sv.event_date && stageOf(e) && isPositive(e)).sort((a, b)=>a.event_date.localeCompare(b.event_date))[0];
   if (!e1) return null;
@@ -2002,11 +2134,12 @@ function lacHtml(s, open, kids, bulls, proj){
   const open_d = s.fertile && cv ? days(cv.event_date, s.fertile.event_date) : null;
   const sum = [cv ? `parto ${fmt(cv.event_date)}${cv.category?" ("+esc(cv.category)+")":""}` : "",
                `${s.services.length} servicio${s.services.length===1?"":"s"}`,
-               s.fertile ? `<span class="ok">preñó ${fmt(s.fertile.event_date)}${open_d!=null?` · ${open_d} d abiertos`:""}</span>` : ""]
+               s.fertile ? `<span class="ok">preñó ${fmt(s.fertile.event_date)}${open_d!=null?` · ${open_d} d abiertos`:""}</span>` : "",
+               s.cur && s.services.length > 1 && (canDo("chequeo") || isMain()) ? `<button class="lnk" style="font-size:12px" data-npsv="${esc(s.services.map(e=>[e.event_date, e.bull || "", e.details?.no_preg ? 1 : 0].join("~")).join(","))}">¿preñez de otro servicio?</button>` : ""]
               .filter(Boolean).join(" · ");
   const rows = s.events.slice().reverse().map(e=>{
     let det = "";
-    if (e.event_type==="service") det = `Toro ${bullTxt(e.bull, bulls)}${e.details?.straws > 1 ? ` · ${e.details.straws} pajillas` : ""}${e.category?" · "+esc(e.category):""}${e.operator?" · "+esc(e.operator):""}${e===s.fertile?' <span class="ok">✓ preñó</span>':""}`;
+    if (e.event_type==="service") det = (e.details?.no_preg ? `<span class="sub">no es el de la preñez · </span>` : "") + `Toro ${bullTxt(e.bull, bulls)}${e.details?.straws > 1 ? ` · ${e.details.straws} pajillas` : ""}${e.category?" · "+esc(e.category):""}${e.operator?" · "+esc(e.operator):""}${e===s.fertile?' <span class="ok">✓ preñó</span>':""}`;
     else if (e.event_type==="preg_check" || e.event_type==="ultrasound")   // con la etapa (ECO2, DP5, DPSEC…) si la trae
       det = `${/^(ECO|DP)/.test(e.category||"") ? `<b>${esc(e.category)}</b> ` : ""}${esc(e.result||"")}${e.days_value?` · ${e.days_value} d`:""}`;
     else det = esc([e.result, e.event_type==="repro_exam" && /^EXREP$/i.test(e.category || "") ? null : e.category].filter(Boolean).join(" · "));   // "Examen reproductivo" ya dice que es EXREP
@@ -3651,7 +3784,6 @@ async function initRegistros(){
       if (ft){ rgPick.title = rgPick.title===ft.dataset.rgt ? "" : ft.dataset.rgt; return rgDraw(); }
       if (fw){ rgPick.who = rgPick.who===fw.dataset.rgw ? "" : fw.dataset.rgw; return rgDraw(); }
       if (t.closest("[data-rgclear]")){ rgPick = { title:"", who:"" }; return rgDraw(); }
-      if (t.id==="rgTxt"){ t.disabled = true; await rgExport(); t.disabled = false; return; }
       if (dm){ const [farm, pen, date] = dm.dataset.rgdm.split("|"); dmGoto = { farm:+farm, pen, date }; location.hash = "diaria"; window.scrollTo({ top:0 }); return; }
       const mk = t.closest("[data-rgmk]");
       if (mk){ const [mode, farm, herd, pen, date, who] = mk.dataset.rgmk.split("|");
@@ -4000,22 +4132,16 @@ async function loadRegistros(){
 }
 // lista de Registros con los filtros de los chips: tocar "Servicio: 14" deja solo los servicios; tocar de nuevo lo quita
 let rgLast = null, rgPick = { title:"", who:"" }, rgShown = [];
-// exportar lo que se ve (con los filtros) a .txt separado por tabulaciones: se abre directo en Excel
-async function rgExport(){
-  const rows = rgShown; if (!rows.length) return toast("No hay registros con esos filtros");
-  const cat = c => (RG_CATS.find(x=>x[0]===c) || ["", ""])[1].replace(/^\S+\s/, "");
-  const head = ["Fecha del evento","Categoría","Tipo","Vaca","Finca","Detalle","Toro","Resultado","Categoría","Operario","Comentarios","Registró","Registrado el","Estado"];
-  const cell = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
-  const lines = rows.map(r=>[String(r.date || "").slice(0, 10), cat(r.cat), r.title, r.cow, r.farm ? farmName(r.farm) : "", r.detail,
-    r.raw?.bull, r.raw?.result, r.raw?.category, r.raw?.operator, r.raw?.comments, rgWho(r.who), rgTime(r.when),
-    r.status==="app" ? "" : r.status].map(cell).join("\t"));
-  const txt = "\ufeff" + [head.join("\t"), ...lines].join("\r\n");
-  const s = rgState, tag = [rgPick.title || (s.cat ? cat(s.cat) : "registros"), s.from, s.to].join("_").replace(/[^\w\-áéíóúñÁÉÍÓÚÑ]+/g, "_");
-  const name = `${tag}.txt`, file = new File([txt], name, { type:"text/plain" });
-  if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:name }); return; }catch(e){ if (e.name==="AbortError") return; } }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-}
+// exportar lo que se ve (con los filtros) a PDF o Excel
+XP.rg = { table:()=>{
+  const rows = rgShown; if (!rows.length) return null;
+  const cat = c => (RG_CATS.find(x=>x[0]===c) || ["", ""])[1].replace(/^\S+\s/, ""), s = rgState;
+  const tag = [rgPick.title || (s.cat ? cat(s.cat) : "Registros"), s.from, s.to].join(" ");
+  return { name:tag, title:`${rgPick.title || (s.cat ? cat(s.cat) : "Registros")} · ${fmt(s.from)} a ${fmt(s.to)}`, sheet:"Registros", sub:`${rows.length} registros${rgPick.who ? " · " + rgPick.who : ""}`,
+    head:["Fecha del evento","Categoría","Tipo","Vaca","Finca","Detalle","Toro","Resultado","Categoría animal","Operario","Comentarios","Registró","Registrado el","Estado"],
+    pdfCols:[0, 2, 3, 4, 5, 11, 12, 13],
+    rows:rows.map(r=>[String(r.date || "").slice(0, 10), cat(r.cat), r.title, r.cow, r.farm ? farmName(r.farm) : "", r.detail,
+      r.raw?.bull, r.raw?.result, r.raw?.category, r.raw?.operator, r.raw?.comments, rgWho(r.who), rgTime(r.when), r.status==="app" ? "" : r.status]) }; } };
 function rgDraw(){
   const { rows:all0, notes, pend } = rgLast, s = rgState;
   const all = pend || !s.cat ? all0 : all0.filter(r=>r.cat===s.cat);
@@ -4036,8 +4162,8 @@ function rgDraw(){
     ${Object.keys(byType).length ? `<div class="card"><label style="margin-top:0">${s.cat ? esc(RG_CATS.find(c=>c[0]===s.cat)[1].replace(/^\S+\s/, "")) + " · tipo" : "Tipo de registro"}</label>
       <select id="rgTSel"><option value="">Todos (${Object.values(byType).reduce((x, y)=>x + y, 0)})</option>${Object.entries(byType).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<option value="${esc(t)}" ${rgPick.title===t ? "selected" : ""}>${esc(t)} (${n})</option>`).join("")}</select></div>` : ""}
     <div class="sub" style="margin:0 4px 8px">Para borrar un registro: deslízalo a la izquierda y confirma.</div>
-    ${s.view==="tablas" ? rgTables(rows, pend) : `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Registros</b>
-      ${rows.length ? `<button class="btn ghost" id="rgTxt" style="width:auto;padding:6px 12px">⬇️ Exportar .txt (${rows.length})</button>` : ""}</div>${rgPick.title || rgPick.who ? ` <span class="sub">· ${[rgPick.title, rgPick.who].filter(Boolean).map(esc).join(" · ")} (${rows.length}) · <button class="lnk" data-rgclear="1">quitar filtro</button></span>` : ""}
+    ${s.view==="tablas" ? (rows.length ? xpBtns("rg", "margin:0 0 10px") : "") + rgTables(rows, pend) : `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Registros</b>
+      ${rows.length ? `<span style="display:flex;gap:6px"><button class="btn ghost" data-xp="rg" data-xpk="pdf" style="width:auto;padding:6px 12px">📄 PDF</button><button class="btn ghost" data-xp="rg" data-xpk="xls" style="width:auto;padding:6px 12px">📊 Excel</button></span>` : ""}</div>${rgPick.title || rgPick.who ? ` <span class="sub">· ${[rgPick.title, rgPick.who].filter(Boolean).map(esc).join(" · ")} (${rows.length}) · <button class="lnk" data-rgclear="1">quitar filtro</button></span>` : ""}
       ${days.map(d=>`<div class="ckpen">${d.length===10 ? new Date(d + "T12:00").toLocaleDateString("es-CO", { weekday:"long", day:"numeric", month:"long" }) : esc(d)}</div>
         ${rows.filter(r=>rgDay(r.when)===d).map(r=>`<div class="hscard"${rgSw(r)}><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
           <div>${r.icon} <b>${esc(r.title)}</b>${r.cow ? ` · <button class="lnk" data-cow="${esc(r.cow)}">${esc(r.cow)}</button>` : ""}</div>
@@ -5167,11 +5293,11 @@ async function rqLoadDry(){
   const [pl, mk, sv] = await Promise.all([
     sb.from("cow_plans").select("id,cow_id,due_date,note").eq("farm_id", f).eq("plan_type", "secado").eq("status", "pending"),
     plan ? psAll(()=>sb.from("cow_milk").select("id,cow_id,test_date,am_kg,pm_kg,total_kg,adjusted_kg,cows!inner(farm_id)").eq("cows.farm_id", f).gte("test_date", addDays(today(), -15)).order("id")) : { data:[] },
-    psAll(()=>sb.from("cow_events").select("id,cow_id,event_date,event_type,bull,cows!inner(farm_id)").eq("cows.farm_id", f).in("event_type", ["service","dry_off"]).gte("event_date", addDays(today(), -330)).order("id"))]);
+    npQ(()=>psAll(()=>sb.from("cow_events").select("id,cow_id,event_date,event_type,bull,cows!inner(farm_id)").eq("cows.farm_id", f).in("event_type", ["service","dry_off"]).gte("event_date", addDays(today(), -330)).order("id")))]);
   const d = { farm:f, plans:{}, milk:{}, sv:{}, dried:{} };
   (pl.data || []).forEach(x=>{ const o = d.plans[x.cow_id]; if (!o || x.due_date < o.due) d.plans[x.cow_id] = { id:x.id, due:x.due_date, note:x.note }; });
   (mk.data || []).sort((a, b)=>a.test_date.localeCompare(b.test_date)).forEach(m=>(d.milk[m.cow_id] ||= []).push([m.test_date, m.am_kg, m.pm_kg, m.adjusted_kg ?? m.total_kg, m.total_kg]));
-  (sv.data || []).forEach(e=>{ if (e.event_type==="dry_off"){ if (!d.dried[e.cow_id] || e.event_date > d.dried[e.cow_id]) d.dried[e.cow_id] = e.event_date; return; }
+  (sv.data || []).forEach(e=>{ if (e.event_type==="service_np") return; if (e.event_type==="dry_off"){ if (!d.dried[e.cow_id] || e.event_date > d.dried[e.cow_id]) d.dried[e.cow_id] = e.event_date; return; }
     const o = d.sv[e.cow_id]; if (!o || e.event_date >= o.d) d.sv[e.cow_id] = { d:e.event_date, b:e.bull }; });
   rqDryD = d; return true;
 }
@@ -5290,8 +5416,8 @@ function rqDryHtml(){
       return `<div class="row" style="align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid var(--line)">
         <b style="min-width:62px">${esc(c.id)}</b><span class="sub" style="flex:1;min-width:0">${esc(c.pen || "")}${lt ? ` · <b style="color:var(--s4)">⚠️ ${esc(lt)}</b>` : ""}</span>
         <select data-rqjw="${esc(c.id)}" style="width:auto;padding:8px">${[4, 3, 2, 1, 0].map(k=>`<option value="${k}" ${n===k ? "selected" : ""}>${k} jer.</option>`).join("")}</select></div>`; }).join("")}</div>
-    <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="rqDryPdf" ${loading ? "disabled" : ""}>📄 PDF de secado</button>
-      ${navigator.canShare ? `<button class="btn ghost" id="rqDryShare" ${loading ? "disabled" : ""}>📤 Enviar PDF</button>` : ""}</div>`;
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" data-xp="rqdry" data-xpk="pdf" ${loading ? "disabled" : ""}>📄 PDF de secado</button>
+      <button class="btn ghost" data-xp="rqdry" data-xpk="xls" ${loading ? "disabled" : ""}>📊 Excel</button></div>`;
 }
 async function rqDryRefresh(){
   if (rq.type!=="dry_off" || !$("rqDry")) return;
@@ -5299,6 +5425,12 @@ async function rqDryRefresh(){
   if (await rqLoadLost() && $("rqDry")) $("rqDry").innerHTML = rqDryHtml();
 }
 // PDF A4: un bloque por lote (hasta 3 por fila), vaca · jeringas · nota; total por lote y total general
+XP.rqdry = { pdf:()=>rqDryPdf(), table:()=>{ rqRead();
+  const cows = rqCows.filter(c=>rq.sel.has(c.id)).sort((a, b)=>byNum(a.pen || "", b.pen || "") || byNum(a.id, b.id)), farm = farmLabel(rqFarm(rq.farm) || {});
+  const sup = hsCatGet().supplies.find(m=>m.code===rq.d.sup);
+  return { name:`Secado ${rq.date} ${farm}`, title:`Secado ${fmt(rq.date)} · ${farm}${sup ? " · " + sup.name : ""}`, sheet:"Secado",
+    sub:`${cows.length} vacas · ${cows.reduce((a, c)=>a + rqSyr(c), 0)} jeringas`,
+    head:["Lote", "Vaca", "Jeringas", "Cuarto perdido / descarte"], rows:cows.map(c=>[c.pen || "", c.id, rqSyr(c), rqLostTxt(c) || ""]) }; } };
 async function rqDryPdf(mode){
   rqRead();
   const cows = rqCows.filter(c=>rq.sel.has(c.id)); if (!cows.length) return toast("Escoge las vacas");
@@ -5342,8 +5474,7 @@ async function rqDryPdf(mode){
   doc.text(`TOTAL: ${all.length} vaca${all.length===1 ? "" : "s"} · ${tot} jeringas${sup ? " de " + sup.name : ""}`, 210 - M, yT, { align:"right" });
   if (lostN){ doc.setFontSize(9); doc.setTextColor(90); doc.text(`En amarillo: ${lostN} vaca${lostN===1 ? "" : "s"} con cuarto perdido (CMT de Mastitis) o descarte programado`, 210 - M, yT + 6, { align:"right" }); }
   const name = `Secado ${rq.date} ${farm}.pdf`, file = new File([doc.output("blob")], name, { type:"application/pdf" });
-  if (mode==="share" && navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:name.replace(/\.pdf$/, "") }); }catch(e){} return; }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+  await xpSave(file);
 }
 // lista de animales (se redibuja sola al buscar: el campo de búsqueda no se toca y el teclado no cambia)
 // un número: los que lo contienen · varios (separados por espacio o coma): exactamente esos
@@ -5520,8 +5651,6 @@ $("rqBody").addEventListener("click", async e=>{
   if (q("data-rqcow")){ e.preventDefault(); rq.dryOpen = rq.dryOpen===q("data-rqcow") ? null : q("data-rqcow"); $("rqList").innerHTML = rqListHtml(rqShown()); return; }
   if (t.id==="rqPlanGo") return rqPlanDry();
   if (t.id==="rqGo") return rqExec();
-  if (t.id==="rqDryPdf") return rqDryPdf("download");
-  if (t.id==="rqDryShare") return rqDryPdf("share");
 });
 $("rqBody").addEventListener("change", async e=>{
   const t = e.target;
@@ -6185,7 +6314,7 @@ async function rcFetch(farm){
     psAll(()=>sb.from("cows").select("id,farm_id,pen,status,lactation_num,last_calving").eq("farm_id", farm).eq("active", true).order("id")),
     psAll(()=>sb.from("cow_milk").select("cow_id,test_date,total_kg,adjusted_kg,cows!inner(farm_id)").eq("cows.farm_id", farm).gte("test_date", since).not("total_kg", "is", null).order("test_date")),
     psAll(()=>sb.from("cow_concentrate").select("cow_id,rec_date,kg_day,source,cows!inner(farm_id)").eq("cows.farm_id", farm).gte("rec_date", addDays(today(), -180)).order("rec_date")),
-    psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,cows!inner(farm_id)").eq("cows.farm_id", farm).in("event_type", ["service","calving"]).gte("event_date", addDays(today(), -420)).order("event_date")),
+    npQ(()=>psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,cows!inner(farm_id)").eq("cows.farm_id", farm).in("event_type", ["service","calving"]).gte("event_date", addDays(today(), -420)).order("event_date"))),
     sb.from("daily_milk").select("farm_id,pen,rec_date,total_l,concentrate_bags").eq("farm_id", farm).gte("rec_date", since),
     sb.from("cow_plans").select("cow_id,due_date").eq("farm_id", farm).eq("plan_type", "secado").eq("status", "pending"),   // secados programados
   ]);
@@ -6305,7 +6434,7 @@ function renderRacion(){
   s.sel = new Set([...s.sel].filter(id=>rows.some(x=>x.c.id===id)));   // solo las que se ven
   const vig = s.mode==="vig", dates = rcSavedDates(), nEd = Object.keys(s.edit).length, noRac = all.filter(x=>x.noRac).length, lastD = dates[0]?.[0];
   const allSel = rows.length && rows.every(x=>s.sel.has(x.c.id));
-  const bar = s.sel.size ? `<div style="position:fixed;left:0;right:0;bottom:0;z-index:1400;background:var(--bg);padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:2px solid var(--accent);box-shadow:0 -6px 18px rgba(0,0,0,.25)">
+  const bar = s.sel.size ? `<div style="position:fixed;left:0;right:0;bottom:calc(0px - var(--vvfix, 0px));z-index:1400;background:var(--bg);padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:2px solid var(--accent);box-shadow:0 -6px 18px rgba(0,0,0,.25)">
       <b>${s.sel.size} vaca${s.sel.size===1 ? "" : "s"} marcada${s.sel.size===1 ? "" : "s"}</b> · poner:
       <div class="ckpan" style="padding:0;margin-top:4px"><div class="chips sm">${[0,2,4,6,8,10,12].map(k=>`<button data-rcset="${k}">${k} kg</button>`).join("")}
         <button data-rcadd="-2">− 2</button><button data-rcadd="2">+ 2</button></div></div>
@@ -6331,7 +6460,7 @@ function renderRacion(){
     <div id="rcFeed">${rcFeedHtml}</div>
     <div class="rpk" style="margin-bottom:14px">${penCards}</div>
     <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
-        <button class="btn" id="rcPdf">📄 PDF suplementación</button><button class="btn ghost" id="rcPdfCh">📄 PDF cambios de collar</button>
+        <button class="btn" id="rcPdf">📄 PDF suplementación</button><button class="btn ghost" id="rcPdfCh">📄 PDF cambios de collar</button><button class="btn ghost" data-xp="rc" data-xpk="xls">📊 Excel</button>
         ${canDo("racion_registrar") && (!vig || (nEd && !s.asOf)) ? `<button class="btn ${vig ? "" : "ghost"}" id="rcSave">💾 ${vig ? `Guardar correcciones (${nEd})` : "Guardar ración nueva"}</button>` : ""}</div>
       <div class="sub" style="margin-top:6px">Litros = leche <b>ajustada</b> al total del tanque (si ese día hay Leche diaria). Para cambiar los kg marca las vacas ☑ (una o varias) y elige los kg en la barra de abajo. Los PDF salen con lo que ves en la columna ${vig ? "Ración" : "Nueva"}.
         ${nEd ? `<b>${nEd} cambiadas a mano</b> (quedan en el celular hasta guardar) · <button class="lnk" id="rcUndo">deshacer cambios a mano</button>` : ""}</div></div>
@@ -6350,6 +6479,11 @@ function renderRacion(){
     </table>${s.sel.size ? `<div style="height:150px"></div>` : ""}</div>`;
 }
 // PDF como el de n8n: una hoja por lote, bloques [ID  KG  COLOR], total kg y bultos
+XP.rc = { table:()=>{ const xs = rcCompute().filter(x=>!rcState.pen || x.c.pen===rcState.pen).sort((a, b)=>byNum(a.c.pen || "", b.c.pen || "") || byNum(a.c.id, b.c.id));
+  const d = rcState.mode==="vig" && rcState.asOf ? rcState.asOf : today();
+  return { name:`Suplementacion ${d}${rcState.pen ? " " + (LS_PEN_NAME[rcState.pen] || rcState.pen) : ""}`, title:`Suplementación · ${fmt(d)}`, sheet:"Suplementación",
+    head:["Lote", "Vaca", "Litros", "DEL", "Concentrado (kg)", "Collar", "Cambio de collar", "Motivo"],
+    rows:xs.map(x=>[LS_PEN_NAME[x.c.pen] || x.c.pen || "", x.c.id, x.litros ?? "", x.dim ?? "", x.fin, rcColor(x.fin, rcFarmOf(x.c))[0], x.cambio ? "Sí" : "", x.motivo || ""]) }; } };
 async function rcPdf(onlyChanges){
   const all = rcCompute().filter(x=>!rcState.pen || x.c.pen===rcState.pen), xs = all.filter(x=>!onlyChanges || x.cambio);
   if (!xs.length) return toast(onlyChanges ? "No hay cambios de collar" : "No hay vacas");
@@ -6384,9 +6518,7 @@ async function rcPdf(onlyChanges){
   });
   const name = `${onlyChanges ? "Cambios_collares" : "Suplementacion"}_${rcState.mode==="vig" && rcState.asOf ? rcState.asOf : today()}${rcState.pen ? "_" + (LS_PEN_NAME[rcState.pen] || rcState.pen) : rcState.farm===0 ? "_ambas_fincas" : ""}.pdf`;
   const file = new File([doc.output("blob")], name, { type:"application/pdf" });
-  if (navigator.canShare?.({ files:[file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)){ try{ await navigator.share({ files:[file], title:name }); return; }catch(e){ if (e?.name==="AbortError") return; } }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  await xpSave(file);
 }
 $("rcBody").addEventListener("click", async e=>{
   const t = e.target, q = a => t.closest(`[${a}]`)?.getAttribute(a), s = rcState;
@@ -6563,7 +6695,7 @@ function renderRonda(){
       ${cnBoxHtml(c.farm, c.date, { title:"🌾 Concentrado de los lotes" })}<div class="sub" style="margin:-4px 4px 8px">Se guarda con el reporte. Es lo mismo de la pestaña Consumos concentrado.</div></details>` : ""}
     ${reg ? `<div class="card"><div class="row" style="gap:8px"><input id="rnNew" placeholder="Agregar lote (nombre)" autocapitalize="characters"><button class="btn ghost" id="rnAdd" style="width:auto">＋</button></div></div>
     <div class="err" id="rnErr"></div>
-    <div class="row" style="gap:8px;margin-bottom:24px"><button class="btn ghost" id="rnShare">📤 Compartir</button><button class="btn" id="rnSave">Guardar reporte</button></div>` : ""}`;
+    ${xpBtns("rn", "margin:0 0 8px")}<div class="row" style="gap:8px;margin-bottom:24px"><button class="btn" id="rnSave">Guardar reporte</button></div>` : ""}`;
   $("rnBody").innerHTML = h;
 }
 // ── CONSUMOS DE CONCENTRADO POR LOTE ──
@@ -6737,6 +6869,13 @@ function rnTankMsg(c){
     : `Normal a esta hora: ${nm.map(([t,x])=>`${t} ~${x.avg.toFixed(1)} °C`).join(" · ")}.`;
 }
 // texto como el que se manda por WhatsApp
+XP.rn = { table:()=>{ const c = rnCur, farm = jget("mkFarms", []).find(f=>f.id===c.farm), fn = farm ? farmLabel(farm) : "";
+  const tk = Object.entries(c.tanks || {}).filter(([, v])=>v!=null && v!=="").map(([t, v])=>`${t.toLowerCase()} ${v} °C`);
+  return { name:`Reporte ganaderia ${fn} ${c.date}`, title:`Reporte ganadería ${fn} · ${fmt(c.date)}`, sheet:"Reporte",
+    head:["Lote", "Animales", "Caballos", "Potrero", "Agua", "Corriente", "Concentrado (bultos)", "Nota"],
+    rows:c.rows.map(r=>[r.label, r.animals ?? "", r.horses ?? "", [r.paddock_id, r.paddock2_id].filter(Boolean).map(rnPadName).join(" + "), r.water || "", r.fence || "",
+      (r.feed || []).filter(f=>f.code && f.bags).map(f=>`${f.bags} ${rnFeedName(f.code)}`).join(", "), r.notes || ""]),
+    foot:`Total ${c.rows.reduce((a, r)=>a + (+r.animals || 0), 0)} animales${tk.length ? ` · Tanques ${c.ttime ? c.ttime + " · " : ""}${tk.join(" · ")}` : ""}` }; } };
 function rnText(){
   const c = rnCur, farm = (jget("mkFarms", []).find(f=>f.id===c.farm));
   const line = r => `- ${r.label.toLowerCase()}${r.animals ? " " + r.animals + " 🐄" : ""}${r.horses ? " " + r.horses + " 🐎" : ""} ${r.water} ${r.fence}${r.paddock_id || r.paddock2_id ? " · " + [r.paddock_id, r.paddock2_id].filter(Boolean).map(rnPadName).join(" + ") : ""}${r.notes ? " · " + r.notes : ""}`;
@@ -6850,8 +6989,6 @@ $("rnBody").addEventListener("click", async e=>{
     if (rnCur.rows.some(r=>r.grp===n)) return toast("Ese lote ya está");
     rnCur.rows.push({ grp:n, label:n.charAt(0) + n.slice(1).toLowerCase(), paddock_id:null, paddock2_id:null, animals:null, horses:null, water:RN_WATER[0], fence:RN_FENCE[0], notes:"" });
     rnCur.removed = (rnCur.removed || []).filter(x=>x!==n); rnSaveLocal(); return renderRonda(); }
-  if (t.id==="rnShare"){ const txt = rnText();
-    try{ if (navigator.share) await navigator.share({ text:txt }); else { await navigator.clipboard.writeText(txt); toast("Reporte copiado: pégalo en WhatsApp"); } }catch(err){} return; }
   if (t.id==="rnSave"){
     const err = m => $("rnErr").textContent = m;
     const empty = rnCur.rows.filter(r=>r.animals==null || r.animals==="");
@@ -6918,7 +7055,7 @@ function lcBar(){
   let bar = $("lcBar"); const n = Object.keys(lcPend).length;
   if (!n || location.hash!=="#lacto"){ bar?.remove(); return; }
   if (!bar){ bar = document.createElement("div"); bar.id = "lcBar"; document.body.appendChild(bar);
-    bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:1500;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card);box-shadow:0 -4px 18px rgba(0,0,0,.35);display:flex;gap:8px;align-items:center"; }
+    bar.style.cssText = "position:fixed;left:0;right:0;bottom:calc(0px - var(--vvfix, 0px));z-index:1500;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card);box-shadow:0 -4px 18px rgba(0,0,0,.35);display:flex;gap:8px;align-items:center"; }
   const cnt = k => Object.values(lcPend).filter(x=>x===k).length, parts = [["entra","entran"],["no_entra","no entran"],["sigue","siguen"],["sale","salen"]].filter(([k])=>cnt(k)).map(([k, t])=>`${cnt(k)} ${t}`);
   bar.innerHTML = `<div style="flex:1;min-width:0"><b>${n} decisi${n===1 ? "ón" : "ones"}</b><div class="sub">${parts.join(" · ")}</div></div>
     <button class="btn ghost" data-lcpendclear style="width:auto;padding:10px 12px">Descartar</button><button class="btn" data-lcpendsave style="width:auto;padding:10px 14px">💾 Guardar</button>`;
@@ -6946,8 +7083,8 @@ async function lcLoadFarm(farm){
   const D = today();
   const [c, e, m, pg, dc, ap] = await Promise.all([
     psAll(()=>sb.from("cows").select("id,farm_id,pen,status,last_calving,lactation_num,active").eq("farm_id", farm).eq("active", true).order("id")),
-    psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,category,result,details,cows!inner(farm_id)").eq("cows.farm_id", farm)
-      .gte("event_date", addDays(D, -420)).in("event_type", ["calving","service","abortion","embryo_loss"]).order("event_date")),
+    npQ(()=>psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,category,result,details,cows!inner(farm_id)").eq("cows.farm_id", farm)
+      .gte("event_date", addDays(D, -420)).in("event_type", ["calving","service","abortion","embryo_loss"]).order("event_date"))),
     psAll(()=>sb.from("cow_milk").select("cow_id,test_date,total_kg,adjusted_kg,cows!inner(farm_id)").eq("cows.farm_id", farm)
       .gte("test_date", addDays(D, -420)).not("total_kg", "is", null).order("test_date")),
     sb.from("lacto_program").select("*").eq("farm_id", farm),
@@ -7091,7 +7228,7 @@ function lcRender(){
     if (!dec) h += `<div class="sub" style="margin:0 4px 12px">Las decisiones (sigue / sale / entra) las toma el Admin Principal.</div>`;
   } else if (lcState.tab==="prog"){
     const can = canDo("lacto_registrar") || isMain();
-    h += `<div style="display:flex;justify-content:flex-end;margin:0 0 8px"><button class="btn ghost" data-lcxls style="width:auto;padding:8px 12px">⬇️ Descargar Excel</button></div>`;
+    h += `<div style="display:flex;justify-content:flex-end;margin:0 0 8px"><span style="display:flex;gap:6px"><button class="btn ghost" data-xp="lc" data-xpk="pdf" style="width:auto;padding:8px 12px">📄 PDF</button><button class="btn ghost" data-xp="lc" data-xpk="xls" style="width:auto;padding:8px 12px">📊 Excel</button></span></div>`;
     h += d.farms.map(f=>{ const xs = d.rows.filter(r=>r.inProg && r.farm===f).sort((a, b)=>byNumTxt(a.pen || "", b.pen || "") || byNum(a.id, b.id)), pens = [...new Set(xs.map(r=>r.pen || "—"))];
       return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>📋 ${d.farms.length > 1 ? esc(lcFarmName(f)) + " · " : ""}En el programa (${xs.length})</b>
         ${can ? `<button class="btn" data-lcapp="${f}" style="width:auto;padding:8px 12px">💉 Registrar aplicación</button>` : ""}</div>
@@ -7361,26 +7498,15 @@ async function lcDecide(list, decision, reload = true){
   return true;
 }
 // Excel con las vacas que hoy están en el programa (de la finca o fincas elegidas)
-async function lcExport(){
-  const d = lcData; if (!d) return;
+XP.lc = { table:()=>{
+  const d = lcData; if (!d) return null;
   const xs = d.rows.filter(r=>r.inProg).sort((a, b)=>(a.farm - b.farm) || byNumTxt(a.pen || "", b.pen || "") || byNum(a.id, b.id));
-  if (!xs.length) return toast("No hay vacas en el programa");
-  let X; try{ X = await mtLoadXlsx(); }catch(e){ return toast("Se necesita señal la primera vez para armar el Excel"); }
-  const dt = v => { if (!v) return null; const x = new Date(String(v).slice(0, 10) + "T12:00"); return isNaN(x) ? null : x; };
-  const head = ["Finca", "Grupo", "Vaca", "Lactancia", "DEL", "Leche (L)", "Fecha leche", "Leche anterior (L)", "Estado", "Días gestación", "Fecha secado", "Días al secado", "Entró al programa", "Nota"];
-  const data = [head, ...xs.map(r=>[lcFarmName(r.farm), r.pen || "", isNaN(+r.id) ? r.id : +r.id, r.parity ?? null, r.del ?? null, r.milk ?? null, dt(r.milkDate), r.prev ?? null,
-    r.preg ? "Cargada" : "Vacía", r.preg ? r.gest ?? null : null, dt(r.dry), r.toDry ?? null, dt(r.prog?.entered_on),
-    r.lactoInd ? "Lactoinducida" : r.abortLac || r.ab ? "Aborto" : ""])];
-  const ws = X.utils.aoa_to_sheet(data, { cellDates:true, dateNF:"dd/mm/yyyy" });
-  ws["!cols"] = head.map(h=>({ wch:Math.max(8, h.length + 2) }));
-  ws["!autofilter"] = { ref:X.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:data.length - 1, c:head.length - 1 } }) };
-  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "En programa");
-  const name = `lactotropina_${d.farms.length > 1 ? "ambas" : lcFarmName(d.farms[0]).toLowerCase().replace(/\s+/g, "_")}_${today()}.xlsx`;
-  const file = new File([X.write(wb, { bookType:"xlsx", type:"array", cellDates:true })], name, { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:name }); return; }catch(e){ if (e.name==="AbortError") return; } }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-}
+  const dt = v => v ? String(v).slice(0, 10) : "";
+  return { name:`lactotropina ${d.farms.length > 1 ? "ambas" : lcFarmName(d.farms[0])} ${today()}`, title:`Lactotropina · en el programa · ${fmt(today())}`, sheet:"En programa", sub:`${xs.length} vacas`,
+    head:["Finca", "Grupo", "Vaca", "Lactancia", "DEL", "Leche (L)", "Fecha leche", "Leche anterior (L)", "Estado", "Días gestación", "Fecha secado", "Días al secado", "Entró al programa", "Nota"],
+    rows:xs.map(r=>[lcFarmName(r.farm), r.pen || "", r.id, r.parity ?? "", r.del ?? "", r.milk ?? "", dt(r.milkDate), r.prev ?? "",
+      r.preg ? "Cargada" : "Vacía", r.preg ? r.gest ?? "" : "", dt(r.dry), r.toDry ?? "", dt(r.prog?.entered_on),
+      r.lactoInd ? "Lactoinducida" : r.abortLac || r.ab ? "Aborto" : ""]) }; } };
 async function lcSavePend(btn){
   const groups = {}; Object.entries(lcPend).forEach(([id, k])=>(groups[k] ||= []).push(id));
   btn && (btn.disabled = true);
@@ -7446,7 +7572,6 @@ $("lcBody").addEventListener("click", async e=>{
   if (bulk){ const L = lcEngine(), k = bulk.dataset.lcbulk, xs = L[k] || [], kind = ["enter", "lacto"].includes(k) ? "entra" : "sale";
     xs.forEach(r=>{ lcPend[r.id] = kind; }); lcRender(); return lcBar(); }
   if (t.closest("[data-lcapp]")) return lcApply(t.closest("[data-lcapp]").dataset.lcapp);
-  if (t.closest("[data-lcxls]")) return lcExport();
   if (dl){ if (!confirm("¿Borrar esta aplicación? Las dosis vuelven al inventario.")) return;
     const { error } = await sb.from("lacto_applications").delete().eq("id", +dl.dataset.lcappdel);
     if (error) return toast("No se pudo borrar: " + error.message); toast("Aplicación borrada"); await lcLoad(); lcRender(); }
@@ -7525,8 +7650,8 @@ async function gnLoadFarm(farm){
   const since = addDays(today(), -700);
   const [c, e, m, k, tp] = await Promise.all([
     psAll(()=>sb.from("cows").select("*").eq("farm_id", farm).eq("active", true).order("id")),
-    psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,result,bull,operator,category,weight_kg,cows!inner(farm_id)").eq("cows.farm_id", farm)
-      .gte("event_date", since).in("event_type", ["calving","service","preg_check","ultrasound","weight","dry_off"]).order("event_date")),
+    npQ(()=>psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,result,bull,operator,category,weight_kg,cows!inner(farm_id)").eq("cows.farm_id", farm)
+      .gte("event_date", since).in("event_type", ["calving","service","preg_check","ultrasound","weight","dry_off"]).order("event_date"))),
     psAll(()=>sb.from("cow_milk").select("cow_id,test_date,total_kg,adjusted_kg,cows!inner(farm_id)").eq("cows.farm_id", farm)
       .gte("test_date", addDays(today(), -420)).not("total_kg", "is", null).order("test_date")),
     psAll(()=>sb.from("cow_concentrate").select("cow_id,rec_date,kg_day,source,cows!inner(farm_id)").eq("cows.farm_id", farm).gte("rec_date", addDays(today(), -365)).order("rec_date")),
@@ -7704,7 +7829,7 @@ function renderGen(){
         ${d.snapKeys.length ? `<div class="gnchead"><span>Del listado de Interherd (${d.snapKeys.length})</span></div>${colChecks(d.snapKeys.map(k=>["ih:" + k, k]))}` : ""}
       </div>` : ""}
       <div id="gnSelBar">${gnSelBar()}</div>
-      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="gnTxt">📊 Descargar Excel</button></div>
+      ${xpBtns("gn")}
       <div class="sub" style="margin-top:4px">Archivo de Excel (.xlsx) con cada dato en su columna. Toca el título de una columna para ordenar.</div>
       <div class="gnwrap" id="gnTable">${gnTable(rows, cols)}</div>
     </div>`;
@@ -7728,6 +7853,12 @@ function gnToNum(v){
   else return null;
   const n = +x; return isFinite(n) ? n : null;
 }
+XP.gn = { xls:()=>gnExport(), table:()=>{
+  const cols = gnCols().map(gnColDef).filter(Boolean), rows = gnSorted(gnFilter(), cols); if (!rows.length) return null;
+  const farm = (gnFarms().find(f=>f.id===gnState.farm)?.herd || gnState.farm).toString();
+  const nm = gnPresetCur()?.name || "Lista";
+  return { name:`${nm} ${gnState.farm===0 ? "todas" : typeof gnState.farm==="string" ? "varias" : farm} ${today()}`, title:`${nm} · ${fmt(today())}`, sheet:"Lista", sub:`${rows.length} animales`,
+    head:cols.map(c=>c[1]), rows:rows.map(r=>cols.map(c=>{ const v = c[2](r); return c[4]==="d" && v ? String(v).slice(0, 10) : v ?? ""; })) }; } };
 async function gnExport(){
   const cols = gnCols().map(gnColDef).filter(Boolean), rows = gnSorted(gnFilter(), cols);
   if (!rows.length) return toast("No hay animales con esos filtros");
@@ -7747,9 +7878,7 @@ async function gnExport(){
   const farm = (gnFarms().find(f=>f.id===gnState.farm)?.herd || gnState.farm).toString().toLowerCase();
   const name = `${gnPresetCur() ? gnPresetCur().name.replace(/[^\wáéíóúñÁÉÍÓÚÑ -]+/g, "").trim() + "_" : "lista_"}${gnState.farm===0 ? "todas" : typeof gnState.farm==="string" ? "varias" : farm}_${today()}.xlsx`;
   const file = new File([X.write(wb, { bookType:"xlsx", type:"array", cellDates:true })], name, { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:name }); return; }catch(e){ if (e.name==="AbortError") return; } }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  await xpSave(file);
 }
 $("gnBody").addEventListener("change", e=>{
   const k = e.target.dataset?.gncolck; if (k==null) return;
@@ -7776,7 +7905,6 @@ $("gnBody").addEventListener("click", async e=>{
   if (t.closest("#gnColsBtn")){ s.showCols = !s.showCols; return renderGen(); }
   if (t.id==="gnColsAll"){ jset("gnCols", GN_COLS.map(x=>x[0])); return renderGen(); }
   if (t.id==="gnColsDef"){ try{ localStorage.removeItem("gnCols"); }catch(x){} return renderGen(); }
-  if (t.id==="gnTxt"){ t.disabled = true; await gnExport(); t.disabled = false; }
   if (q("data-gncls")!=null){ s.cls = q("data-gncls"); return renderGen(); }
   if (q("data-gnrk")!=null){ const v = q("data-gnrk"); if (v && v!==s.rk.mode) s.rk = { mode:v, pct: v==="inf" ? 25 : 10 }; else s.rk = { ...s.rk, mode:v }; return renderGen(); }
   if (q("data-gnmark")!=null){ const on = q("data-gnmark")==="1"; gnFilter().forEach(r=>on ? s.sel.add(r.c.id) : s.sel.delete(r.c.id));
@@ -7937,8 +8065,8 @@ async function lsFetch(farm){
   const key = `lsData:${farm}`;
   {
     const c = await psAll(()=>sb.from("cows").select("id,pen,status,birth_date,last_calving,lactation_num,sex,farm_id").eq("farm_id", farm).eq("active", true).order("id"));
-    const e = await psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,result,weight_kg,category,bull,cows!inner(farm_id)").eq("cows.farm_id", farm)
-      .gte("event_date", addDays(today(), -600)).in("event_type", ["service","calving","ultrasound","preg_check","repro_exam","embryo_loss","abortion","weight","weaning"]).order("event_date"));
+    const e = await npQ(()=>psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,result,weight_kg,category,bull,cows!inner(farm_id)").eq("cows.farm_id", farm)
+      .gte("event_date", addDays(today(), -600)).in("event_type", ["service","calving","ultrasound","preg_check","repro_exam","embryo_loss","abortion","weight","weaning"]).order("event_date")));
     const lc = await sb.from("lacto_program").select("cow_id").eq("farm_id", farm).eq("active", true);   // vacas hoy en el programa de Lactotropina (módulo 💉, ya no el Excel)
     const pl = await sb.from("cow_plans").select("cow_id,due_date,note,created_at,plan_type").eq("farm_id", farm).in("plan_type", PL_CK_TYPES).eq("status", "pending");
     const rs = await sb.from("treatments_cow").select("cow_id,start_date").eq("farm_id", farm).eq("protocol", "Ovsynch").like("notes", "%resincro%").gte("start_date", addDays(today(), -60));
@@ -8002,7 +8130,6 @@ function lsCompute(){
 }
 // PDF del chequeo para marcar las vacas el día antes: una hoja por lote con las vacas para chequeo y las de lactotropina
 // (amarillo = solo lacto · azul = chequeo y lacto · blanco = solo chequeo), como el listado que se hacía en Excel.
-// "Enviar PDF" lo pasa al menú de compartir del celular (Gmail, WhatsApp…) ya adjunto.
 const LS_PEN_NAME = { JCAL:"JUNCAL", PARAI:"PARAISO", "R 1":"RECODO 1", "R 2":"RECODO 2", "R 3":"RECODO 3" };
 const MES_L = ["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
 // arma las hojas: por lote, las vacas ordenadas por número con su tipo
@@ -8065,14 +8192,7 @@ async function lsCheckPdf(mode){
   // sin listado de lacto no se avisa nada: el PDF sale solo con las vacas del chequeo
   const name = `Chequeo ${s.ckDate}${s.pen ? " " + (LS_PEN_NAME[s.pen] || s.pen) : ""}.pdf`;
   const file = new File([doc.output("blob")], name, { type:"application/pdf" });
-  // enviar: el menú del celular (Gmail, correo, WhatsApp…) con el PDF adjunto
-  if (mode==="share" && navigator.canShare?.({ files:[file] })){
-    try{ await navigator.share({ files:[file], title:name.replace(/\.pdf$/, ""), text:name.replace(/\.pdf$/, "") }); }catch(e){}
-    return;
-  }
-  if (mode==="share") toast("Este equipo no deja compartir archivos: se descargó el PDF para adjuntarlo");
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  await xpSave(file);
 }
 // vacas con lactotropina (listado vigente subido desde el Excel de seguimiento)
 let lsLactoCache = null;
@@ -8196,7 +8316,7 @@ async function lsTxLoad(){
         ${t ? `<div class="sub">Tener a mano: ${t}</div>` : ""}
         <table class="ivt" style="font-size:13px">${rs.map(r=>`<tr><td style="width:62px"><button class="lnk" data-cow="${esc(r.cow)}"><b>${esc(r.cow)}</b></button><div class="sub">${esc(r.pen)}</div></td>
           <td>${r.ia ? "💉 <b>Inseminar</b>" : `<b>${esc(r.what)}</b>`}<div class="sub">${esc(r.txt ?? r.items.map(i=>`${i.n} ${i.dose} ${i.unit}`).join(" + "))}</div></td></tr>`).join("")}</table>`; }).join("")}
-    <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" id="lsTxPdf">📄 PDF</button><button class="btn ghost" id="lsTxShare">📤 Compartir</button></div>`
+    ${xpBtns("lstx")}`
     : `<div class="empty">No quedan tratamientos pendientes del chequeo 👍</div>`;
 }
 async function lsTxPdf(){
@@ -8219,8 +8339,7 @@ async function lsTxPdf(){
       doc.text(doc.splitTextToSize(r.ia ? "INSEMINAR" : `${r.what}: ${r.txt ?? r.items.map(i=>`${i.n} ${i.dose} ${i.unit}`).join(" + ")}`, 150)[0], M + 34, y); y += 5; });
     y += 3; });
   const file = new File([doc.output("blob")], `Tratamientos chequeo ${fname} ${today()}.pdf`, { type:"application/pdf" });
-  if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:file.name }); return; }catch(e){ if (e.name==="AbortError") return; } }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  await xpSave(file);
 }
 // ── Reporte del chequeo: filtros por hato, evento y tratamiento; Ovsynch y OVS2 como un solo protocolo
 //    (fechas, medicamento, dosis y números de las vacas); cada resultado con su tratamiento al frente. PDF tipo Interherd ──
@@ -8331,7 +8450,7 @@ function lsRpRender(){
         <div class="list" style="margin-top:4px">${byPen[pn].map(x=>`<button class="chip" data-cow="${esc(x.cow_id)}" title="IA ${fmt(x.ia)}"><b>${esc(x.cow_id)}</b>${x.early ? ` <span class="sub">IA ${fmt(x.ia).slice(0, 5)}</span>` : ""}${x.done ? " ✓" : ""}</button>`).join("")}</div></div>`).join("")}
       <div class="sub" style="margin-top:6px">IA dd/mm = se inseminó antes del día 10 · ✓ = el Gestar ya quedó registrado (se registra solo el ${fd(R.G)} a las 5:30 a. m.)</div>
       ${out.length ? `<details style="margin-top:6px"><summary class="sub">No entran (${out.length})</summary>${out.map(x=>`<div class="sub"><b>${esc(x.cow_id)}</b> · ${esc(x.motivo || "")}</div>`).join("")}</details>` : ""}
-      <button class="btn ghost" id="lsRsShare" style="margin-top:8px">📤 Compartir lista</button></div>`; })();
+      ${xpBtns("lsrs", "margin-top:8px")}</div>`; })();
   const evs = LS_RP_EV.filter(e=>rows.some(r=>r.ev===e));
   const ds = [...new Set([lsRp.date, ...(lsRp.dates || [])])].sort().reverse();
   const dl = d => new Date(d + "T12:00").toLocaleDateString("es-CO", { weekday:"short", day:"numeric", month:"short", year:"numeric" });
@@ -8354,7 +8473,7 @@ function lsRpRender(){
             <td><span class="tag" style="margin:0;background:var(${lsRpTone(e, r.res)});color:#fff">${esc(r.res.replace(/ +(Ovsyn|OVS2)$/, ""))}</span>${r.days ? `<span class="sub"> · ${r.days} d</span>` : ""}${r.due ? `<div class="sub">parto ${fmt(r.due)}</div>` : ""}${r.com ? `<div class="sub">${esc(r.com)}</div>` : ""}</td>
             <td>${o ? `<span class="tag" style="margin:0;background:var(--soft);color:var(--ink)">${o}</span>` : ""}${lsRp.early[r.id] ? `<div class="sub">💉 inseminada ${fmt(lsRp.early[r.id])} (sale del protocolo)</div>` : ""}${tx.map(x=>`<div style="font-size:13px">${esc(x)}</div>`).join("") || (o || lsRp.early[r.id] ? "" : `<span class="sub">—</span>`)}</td></tr>`; }).join("")}</table>`; }).join("")
       || `<div class="empty">${all.length ? "Ninguna vaca con ese filtro" : `Sin resultados de chequeo el ${fmt(lsRp.date)}`}</div>`}
-    ${rows.length ? `<div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" id="lsRpPdf">📄 PDF</button></div>` : ""}`;
+    ${rows.length ? xpBtns("lsrp") : ""}`;
 }
 // PDF igual al de Interherd: una hoja por lote, dos columnas, EXREP · ECO · DPR · REABS
 async function lsRpPdf(){
@@ -8390,9 +8509,18 @@ async function lsRpPdf(){
     }
   }
   const file = new File([doc.output("blob")], `Chequeo ${fname} ${lsRp.date}${flt ? " " + flt : ""}.pdf`, { type:"application/pdf" });
-  if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:file.name }); return; }catch(e){ if (e.name==="AbortError") return; } }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  await xpSave(file);
 }
+XP.lsrp = { pdf:()=>lsRpPdf(), table:()=>{ const farm = jget("mkFarms", []).find(f=>f.id===lsRp.farm), fname = farm ? farmLabel(farm) : "";
+  const rows = lsRpView().sort((a, b)=>byNum(a.pen, b.pen) || LS_RP_SEC.findIndex(x=>x[0]===a.sec) - LS_RP_SEC.findIndex(x=>x[0]===b.sec) || byNum(a.id, b.id));
+  return { name:`Chequeo ${fname} ${lsRp.date}`, title:`Chequeo ${fmt(lsRp.date)}${fname ? " · " + fname : ""}`, sheet:"Chequeo",
+    head:["Lote", "Evento", "Vaca", "Resultado", "Días", "Fecha parto", "Comentarios", "Protocolo", "Tratamiento"],
+    rows:rows.map(r=>[LS_PEN_N[r.pen] || r.pen || "", r.ev || r.sec || "", r.id, r.res, r.days ?? "", r.due || "", r.com || "", lsRp.ovs[r.id] || "", (lsRp.tx[r.id] || []).join(" · ")]) }; } };
+XP.lsrs = { table:()=>{ const R = lsRp.rs; if (!R) return null; const ins = R.rows.filter(x=>x.ok).sort((a, b)=>byNum(a.pen || "", b.pen || "") || byNum(a.cow_id, b.cow_id));
+  return { name:`Resincro OVS2 ${R.G}`, title:`Resincro (OVS2) · inyectar ${fmt(R.G)}`, sheet:"Resincro",
+    sub:`${ins.length} vacas · Gestar ${RS_DOSE} mL · total ${(ins.length * RS_DOSE).toLocaleString("es-CO")} mL`,
+    head:["Lote", "Vaca", "Inseminada", "Antes del día 10", "Gestar puesto"],
+    rows:ins.map(x=>[LS_PEN_N[x.pen] || x.pen || "", x.cow_id, x.ia || "", x.early ? "Sí" : "", x.done ? "Sí" : ""]) }; } };
 // ── 📅 Programación de partos / secados por mes (Juan 06/12/2026) ──
 // pgMode "parto" | "secar"; rango por meses (pgFrom / pgTo = "AAAA-MM"); pgMonth = un mes tocado en el resumen
 const pgYm = (ym, n) => { const [y, m] = ym.split("-").map(Number), t = y*12 + (m - 1) + n; return `${Math.floor(t/12)}-${String(t%12 + 1).padStart(2, "0")}`; };
@@ -8452,7 +8580,7 @@ function pgBalHtml(){
     <div class="gnwrap"><table style="width:100%">${head}<tr><td class="sub">Hoy</td><td colspan="6"></td><td><b>${B.milk0.all}</b></td></tr>${body}${totR}</table></div>
     <div class="sub" style="margin-top:4px">Balance = partos (vacas + novillas) − secados − ventas/descartes programados de vacas en ordeño. En ordeño = las de hoy + el balance de cada mes. Lo atrasado va en ${pgMonName(B.cur)}. No cuenta abortos, muertes ni ventas sin programar. Solo cuenta las preñadas de hoy: sirve bien hasta unos 7 meses (las que se preñen después secan más adelante).${s.pgFrom < B.cur ? " Los meses pasados no se proyectan." : ""}</div>
     ${perFarm}
-    <div class="row" style="margin-top:12px;gap:8px"><button class="btn ghost" id="lsPgBalShare">📤 Compartir</button><button class="btn" id="lsPgXls">📊 Descargar Excel</button></div>`;
+    ${xpBtns("lspg", "margin-top:12px")}`;
 }
 function pgMonths(){ const out = []; for (let m = lsState.pgFrom; m <= lsState.pgTo && out.length < 36; m = pgYm(m, 1)) out.push(m); return out; }
 const pgFarmOf = x => { const f = lsFarmList().find(f=>f.id===(x.c.farm_id ?? lsState.farm)); return f ? farmLabel(f) : ""; };
@@ -8499,34 +8627,39 @@ function pgHtml(rowsAll, rows){
     ${nLate ? `<div class="sub" style="margin-top:4px;color:var(--s4)">⚠️ ${nLate} atrasada${nLate===1 ? "" : "s"} (${sec ? "secado" : "parto"} antes de este mes, sin registrar): van en ${pgMonName(today().slice(0, 7))}.</div>` : ""}
     <div class="sub" style="margin-top:4px">${s.pgMonth ? `Viendo solo <b>${pgMonName(s.pgMonth)}</b> · <button class="lnk" data-lspm="${s.pgMonth}">ver todos los meses</button>` : "Toca un mes para ver solo esas."}</div>
     <div class="gnwrap" style="max-height:70vh;overflow:auto"><table style="width:100%"><tr>${cols.map(([h])=>`<th>${esc(h)}</th>`).join("")}</tr>${det || `<tr><td colspan="${cols.length}" class="empty">Ninguna en ese rango</td></tr>`}</table></div>
-    ${rows.length ? `<div class="row" style="margin-top:12px;gap:8px"><button class="btn ghost" id="lsShare">📤 Compartir lista</button><button class="btn" id="lsPgXls">📊 Descargar Excel</button></div>` : ""}`;
+    ${rows.length ? xpBtns("lspg", "margin-top:12px") : ""}`;
 }
-async function pgXls(){
-  let X; try{ X = await mtLoadXlsx(); }catch(e){ return toast("Se necesita señal la primera vez para armar el Excel"); }
-  const s = lsState;
+// tabla de la programación (partos, secados o partos − secados) para el PDF y el Excel
+function pgTable(){
+  const s = lsState, F = lsFarmName(), rng = s.pgMonth ? pgMonName(s.pgMonth) : `${pgMonName(s.pgFrom)} a ${pgMonName(s.pgTo)}`;
   if (s.pgMode==="bal"){
     const B = pgBalance(), fs = B.fids.length > 1 ? lsFarmList().filter(f=>B.fids.includes(f.id)) : [];
-    const data = [["Mes", "Partos", "Vacas", "Novillas", "Secados", "Ventas/descartes", "Balance", "En ordeño", ...fs.flatMap(f=>[`Balance ${farmLabel(f)}`, `En ordeño ${farmLabel(f)}`])],
-      ["Hoy", "", "", "", "", "", "", B.milk0.all, ...fs.flatMap(f=>["", B.milk0.f[f.id] || 0])],
-      ...B.rows.map(r=>[pgMonName(r.m), r.p || 0, r.pv || 0, r.pn || 0, r.sc || 0, r.dc || 0, r.bal, r.milk ?? "", ...fs.flatMap(f=>[r.f[f.id].bal, r.f[f.id].milk ?? ""])])];
-    const ws = X.utils.aoa_to_sheet(data); ws["!cols"] = data[0].map(h=>({ wch:Math.max(9, h.length + 2) }));
-    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Partos - secados");
-    const name = `Partos - secados ${lsFarmName()} ${s.pgFrom} a ${s.pgTo}.xlsx`;
-    const file = new File([X.write(wb, { bookType:"xlsx", type:"array" })], name, { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-    return;
+    return { name:`Partos - secados ${F} ${s.pgFrom} a ${s.pgTo}`, title:`Partos − secados · ${F}`, sheet:"Partos - secados",
+      sub:`${pgMonName(s.pgFrom)} a ${pgMonName(s.pgTo)} · en ordeño hoy: ${B.milk0.all}`,
+      head:["Mes", "Partos", "Vacas", "Novillas", "Secados", "Ventas/descartes", "Balance", "En ordeño", ...fs.flatMap(f=>[`Balance ${farmLabel(f)}`, `En ordeño ${farmLabel(f)}`])],
+      rows:[["Hoy", "", "", "", "", "", "", B.milk0.all, ...fs.flatMap(f=>["", B.milk0.f[f.id] || 0])],
+        ...B.rows.map(r=>[pgMonName(r.m), r.p || 0, r.pv || 0, r.pn || 0, r.sc || 0, r.dc || 0, r.bal, r.milk ?? "", ...fs.flatMap(f=>[r.f[f.id].bal, r.f[f.id].milk ?? ""])])] };
   }
-  const rows = lsView(lsCompute()), cols = pgCols();
-  const toD = v => { if (!v) return null; const [y, m, d] = v.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
-  const data = [["Mes", ...cols.map(c=>c[0])], ...rows.map(x=>[pgMonName(pgBucket(x)) + (pgLate(x) ? " (atrasada)" : ""),...cols.map(([, f, t])=>{ const v = f(x); return t==="d" ? toD(v) : v ?? ""; })])];
-  const ws = X.utils.aoa_to_sheet(data, { cellDates:true, dateNF:"dd/mm/yyyy" });
-  ws["!cols"] = data[0].map((h, i)=>({ wch: i===0 ? 10 : Math.max(8, h.length + 2) }));
-  ws["!autofilter"] = { ref: X.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:data.length - 1, c:data[0].length - 1 } }) };
-  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, s.pgMode==="secar" ? "Secados" : "Partos");
-  const name = `${s.pgMode==="secar" ? "Secados" : "Partos"} ${lsFarmName()} ${s.pgMonth || s.pgFrom + " a " + s.pgTo}.xlsx`;
-  const file = new File([X.write(wb, { bookType:"xlsx", type:"array" })], name, { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  const rows = lsView(lsCompute()), cols = pgCols(), nm = s.pgMode==="secar" ? "Secados" : "Partos";
+  return { name:`${nm} ${F} ${s.pgMonth || s.pgFrom + " a " + s.pgTo}`, title:`${nm} programados · ${F} · ${rng}`, sheet:nm, sub:`${rows.length} animales`,
+    head:["Mes", ...cols.map(c=>c[0])], rows:rows.map(x=>[pgMonName(pgBucket(x)) + (pgLate(x) ? " (atrasada)" : ""), ...cols.map(([, f])=>f(x) ?? "")]) };
 }
+// tabla de la lista de trabajo que se ve (lote, búsqueda y orden); destete con sus columnas de peso y edad
+function lsTable(){
+  const s = lsState, L = LS_LISTS.find(l=>l[0]===s.list), rows = lsView(lsCompute()), nm = L[1].replace(/^\S+\s/, ""), F = lsFarmName();
+  const base = { name:`${nm} ${F} ${today()}`, title:`${nm} · ${F} · ${fmt(today())}`, sheet:nm, sub:`${rows.length} animales${s.pen ? " · lote " + s.pen : ""}` };
+  if (s.list==="destetar") return { ...base,
+    head:["Ternera", "Lote", "Peso hoy (kg)", "Estimado", "Último pesaje", "Edad (días)", "Meta (kg)", "Llega a la meta de peso", "Meta (días)", "Llega a la edad", "Lista"],
+    rows:rows.map(x=>{ const w = x.wean, D = today(); return [x.c.id, x.c.pen || "", w.now?.kg ?? "", w.now ? (w.now.est ? "Sí" : "No") : "sin peso", w.now?.d || "",
+      w.age, w.g.kg, w.kgDay || "", w.g.days, w.ageDay || "", w.kgDay && w.kgDay <= D && w.age >= w.g.days ? "Sí" : ""]; }) };
+  return { ...base, head:["Número", "Lote", "Estado", "Detalle"],
+    rows:rows.map(x=>[x.c.id, x.c.pen || "", (x.c.status || "").replace(/^\/|\/$/g, ""), xpTxt(lsDetail(x, s.list))]) };
+}
+XP.ls = { table:lsTable, pdf:()=>lsState.list==="chequeo" ? lsCheckPdf() : xpPdf(lsTable()) };
+XP.lspg = { table:pgTable };
+XP.lstx = { pdf:()=>lsTxPdf(), table:()=>({ name:`Tratamientos chequeo ${lsFarmName()} ${today()}`, title:`Tratamientos pendientes del chequeo · ${lsFarmName()}`, sheet:"Tratamientos",
+  head:["Fecha", "Vaca", "Lote", "Qué", "Detalle"],
+  rows:(lsTxRows || []).map(r=>[r.d, r.cow, r.pen || "", r.ia ? "Inseminar" : r.what, r.ia ? "" : r.txt ?? r.items.map(i=>`${i.n} ${i.dose} ${i.unit}`).join(" + ")]) }) };
 function renderListas(){
   if (!LS_LISTS.some(l=>l[0]===lsState.list)) lsState.list = "chequeo";   // listas que ya no existen (Sin servir, Repetidoras…)
   const s = lsState, farms = (jget("mkFarms", []).length ? jget("mkFarms", []) : [{ id:1, herd:"RC" }, { id:7, herd:"ISLA" }]);
@@ -8559,9 +8692,7 @@ function renderListas(){
       <div class="row" style="margin-top:8px;align-items:center"><button class="chip" data-lsall="1">Todos</button><button class="chip" data-lsall="0">Ninguno</button>
         <span class="sub" id="lsCount" style="flex:1;text-align:right">${rows.filter(x=>s.sel.has(x.c.id)).length} marcadas</span></div>
       <div id="lsRows">${lsRowsHtml(rows)}</div>
-      ${rows.length ? `<div class="row" style="margin-top:12px;gap:8px">
-        <button class="btn ghost" id="lsShare">📤 Compartir lista</button>
-        ${s.list==="chequeo" ? `<button class="btn ghost" id="lsPdf">📄 PDF</button><button class="btn" id="lsPdfSend">✉️ Enviar PDF</button>` : ""}
+      ${rows.length ? `${xpBtns("ls", "margin-top:12px")}<div class="row" style="margin-top:8px;gap:8px">
         ${s.list==="resincro" && (canDo("chequeo") || canDo("salud_tratar")) ? `<button class="btn" id="lsRsGo">💉 Gestar a marcadas</button>` : ""}
         ${L[3] && L[3]!=="resincro" && canDo(RQ_TYPES.find(t=>t[0]===L[3])?.[2]) ? `<button class="btn" id="lsRq">⚡ ${{ dry_off:"Secar", weaning:"Destetar" }[L[3]] || "Servir"} marcadas</button>` : ""}</div>` : ""}`}
     </div>`;
@@ -8579,28 +8710,13 @@ $("lsBody").addEventListener("click", async e=>{
   if (q("data-lspg")){ s.pgMode = q("data-lspg"); s.pgMonth = null; return renderListas(); }
   if (q("data-lspr")){ pgRange(); s.pgTo = pgYm(s.pgFrom, +q("data-lspr") - 1); s.pgMonth = null; return renderListas(); }
   if (q("data-lspm")){ const m = q("data-lspm"); s.pgMonth = s.pgMonth===m ? null : m; return renderListas(); }
-  if (t.id==="lsPgXls"){ t.disabled = true; await pgXls(); t.disabled = false; return; }
-  if (t.id==="lsPgBalShare"){ const B = pgBalance();
-    const txt = `Partos − secados · ${lsFarmName()} · ${fmt(today())}\nEn ordeño hoy: ${B.milk0.all}\n` + B.rows.map(r=>`${pgMonName(r.m)}: partos ${r.p || 0} (vacas ${r.pv || 0}, novillas ${r.pn || 0}) · secados ${r.sc || 0}${r.dc ? ` · ventas ${r.dc}` : ""} · balance ${r.bal > 0 ? "+" : ""}${r.bal}${r.milk!=null ? ` · en ordeño ${r.milk}` : ""}`).join("\n");
-    try{ if (navigator.share) await navigator.share({ text:txt }); else { await navigator.clipboard.writeText(txt); toast("Copiado: pégalo en WhatsApp"); } }catch(err){} return; }
   if (q("data-lso")){ s.ord = q("data-lso"); return renderListas(); }
   if (q("data-lsp")!=null){ s.pen = q("data-lsp"); return renderListas(); }
   if (t.id==="lsReload"){ await lsLoad(true); return renderListas(); }
   if (t.id==="lsTxBtn"){ lsTxOpen = !lsTxOpen; renderListas(); if (lsTxOpen) lsTxLoad(); return; }
-  if (t.id==="lsTxPdf") return lsTxPdf();
-  if (t.id==="lsTxShare"){ const txt = `Tratamientos pendientes del chequeo · ${fmt(today())}\n` + (lsTxRows || []).map(r=>`${fmt(r.d)} · ${r.cow} (${r.pen}) · ${r.ia ? "INSEMINAR" : r.what + ": " + r.items.map(i=>`${i.n} ${i.dose} ${i.unit}`).join(" + ")}`).join("\n");
-    try{ if (navigator.share) await navigator.share({ text:txt }); else { await navigator.clipboard.writeText(txt); toast("Copiado: pégalo en WhatsApp"); } }catch(err){} return; }
   if (q("data-lsall")){ const on = q("data-lsall")==="1", all = lsView(lsCompute());
     all.forEach(x=>on ? s.sel.add(x.c.id) : s.sel.delete(x.c.id)); return renderListas(); }
   if (q("data-cow")){ e.preventDefault(); openCow(q("data-cow")); return; }
-  if (t.id==="lsShare"){
-    const L = LS_LISTS.find(l=>l[0]===s.list), rows = lsView(lsCompute());
-    const txt = `${L[1].replace(/^\S+\s/, "")} · ${lsFarmName()} · ${fmt(today())}\n` +
-      rows.map(x=>`${x.c.id} (${x.c.pen||""}) ${lsDetail(x, s.list).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()}`).join("\n");
-    try{ if (navigator.share) await navigator.share({ text:txt }); else { await navigator.clipboard.writeText(txt); toast("Lista copiada: pégala en WhatsApp"); } }catch(err){}
-    return;
-  }
-  if (t.id==="lsPdf" || t.id==="lsPdfSend"){ t.disabled = true; await lsCheckPdf(t.id==="lsPdfSend" ? "share" : "save"); t.disabled = false; return; }
   if (t.id==="lsRsGo") return lsResincro();
   if (t.id==="lsRq"){
     const L = LS_LISTS.find(l=>l[0]===s.list), ids = [...s.sel];
@@ -9035,7 +9151,7 @@ function mtRender(){
         || `<tr><td><div class="empty">Aún no hay vacas anotadas</div></td></tr>`}</table>
       <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
         ${rows.length > up ? `<button class="btn" id="mtUp" style="width:auto">💾 Guardar ${rev ? "revisión" : "chequeo"} (${rows.length - up})</button>` : ""}
-        ${rows.length ? `<button class="btn ghost" id="mtXls" style="width:auto">📊 Excel</button><button class="btn ghost" id="mtPdf" style="width:auto">📄 PDF</button><button class="btn ghost" id="mtTxt" style="width:auto">⬇️ .txt</button>` : ""}</div>
+        ${rows.length ? `<button class="btn ghost" id="mtXls" style="width:auto">📊 Excel</button><button class="btn ghost" id="mtPdf" style="width:auto">📄 PDF</button>` : ""}</div>
       ${jget("mtOutbox", []).includes(mtKey()) ? `<div class="sub" style="margin-top:8px;color:var(--s3)">⏳ Guardado en el celular: se sube solo cuando haya señal.</div>` : ""}
       <div class="sub" style="margin-top:6px">${navigator.onLine ? "🟢 Con señal" : "⚪ Sin señal: todo queda guardado en el celular"}. Puedes anotar sin internet y al final tocar Guardar.</div>
       <div class="err" id="mtErr"></div></div>
@@ -9406,8 +9522,7 @@ async function mtExport(kind){
       doc.text(`Lote ${lot}: ${lc.length} vacas en ordeño · ${sanas} sanas (no anotadas)`, M, Math.min(y + 14, 295)); }
     file = new File([doc.output("blob")], name + ".pdf", { type:"application/pdf" });
   }
-  if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:name }); return; }catch(e){ if (e.name==="AbortError") return; } }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  await xpSave(file);
 }
 $("mastBody").addEventListener("click", async e=>{
   if (!mt || location.hash!=="#mastitis/chequeo") return;
@@ -9467,7 +9582,6 @@ $("mastBody").addEventListener("click", async e=>{
   if (t.id==="mtTxGo") return mtTxProgram();
   if (t.id==="mtXls") return mtExport("xls");
   if (t.id==="mtUp") return mtUpload();
-  if (t.id==="mtTxt") return mtExport("txt");
   if (t.id==="mtPdf") return mtExport("pdf");
 });
 $("mastBody").addEventListener("change", async e=>{
@@ -10000,7 +10114,7 @@ const seg = (name, opts, val) => `<div class="seg">${opts.map(([v,t])=>
 
 function pregOn(c, events, date){
   const ev = (events || []).filter(e=>e.event_date <= date).sort((a, b)=>a.event_date.localeCompare(b.event_date) || (a.id || 0) - (b.id || 0));
-  const sv = ev.filter(e=>e.event_type==="service").pop();
+  const sv = ev.filter(e=>e.event_type==="service" && !e.details?.no_preg).pop();
   if (sv){
     const after = ev.filter(e=>e.event_date > sv.event_date || (e.event_date===sv.event_date && e.id > sv.id));
     const pos = after.filter(isPositive).pop();
@@ -10451,7 +10565,7 @@ async function cowPlans(d){
 function plOpen(){
   const d = lastCowData, c = d.cow;
   // fecha sugerida: secado esperado (si está preñada) para el descarte; 7 días para lo demás
-  const sv = d.events.filter(e=>e.event_type==="service" && (!c.last_calving || e.event_date > c.last_calving)).pop();
+  const sv = d.events.filter(e=>e.event_type==="service" && !e.details?.no_preg && (!c.last_calving || e.event_date > c.last_calving)).pop();
   const dryAt = /(^|\/)PR(\/|$)/.test(c.status || "") && sv ? addDays(sv.event_date, cGest(c.farm_id) - cDry(c.farm_id)) : null;
   const sug = t => t==="descarte" ? (dryAt && dryAt > today() ? dryAt : addDays(today(), 30)) : PL_CK_CAT[t] ? today() : addDays(today(), 7);
   const bg = document.createElement("div"); bg.className = "sheet-bg";
@@ -12566,6 +12680,7 @@ async function ckDownload(){
       .eq("farm_id", farm).eq("active", true).range(0, 4999);
     if (error) throw error;
     const ids = new Set(cows.map(c=>c.id)), since = addDays(today(), -600), ev = [];
+    await npLoad();
     for (let i=0; ; i+=1000){
       $("ckInfo").textContent = `Descargando eventos… ${ev.length}`;
       const { data, error:e2 } = await sb.from("cow_events").select("cow_id,event_date,event_type,result,category,weight_kg,bull,cows!inner(farm_id)")
@@ -12573,7 +12688,7 @@ async function ckDownload(){
         .in("event_type", ["service","calving","ultrasound","preg_check","repro_exam","embryo_loss","abortion","weight"])
         .order("id").range(i, i+999);
       if (e2) throw e2;
-      data.forEach(e=>{ if (ids.has(e.cow_id)) ev.push([e.cow_id, e.event_date, e.event_type, noSex(e.result), e.category, e.weight_kg, e.bull]); });
+      npFix(data).forEach(e=>{ if (ids.has(e.cow_id)) ev.push([e.cow_id, e.event_date, e.event_type, noSex(e.result), e.category, e.weight_kg, e.bull]); });
       if (data.length < 1000) break;
     }
     // leche de la lactancia actual (para la ficha: última leche y 305 días proyectada)
@@ -12800,6 +12915,7 @@ function ckCard(id, list){
   const calv = c.ev.filter(e=>e.t==="calving" && e.d <= D), C = calv.length ? calv[calv.length-1].d : c.lc;
   const cvCat = calv.length ? calv[calv.length-1].c || "" : "", cvKind = /abort/i.test(cvCat) ? "ABORTO" : /induc/i.test(cvCat) ? "LACTOINDUCCIÓN" : "";
   const svs = c.ev.filter(e=>e.t==="service" && e.d > (C||"0") && e.d <= D), sv = svs[svs.length-1];
+  const svAll = c.ev.filter(e=>/^service/.test(e.t) && e.d > (C||"0") && e.d <= D);   // también los que no son de la preñez
   // secado esperado: si está preñada, servicio que la preñó + 283 − 60 días
   const preg = /(^|\/)PR(\/|$)/.test(c.status||"") && sv ? addDays(sv.d, 283 - 60) : null;
   const m = (c.milk||[]).filter(x=>!C || x[0] >= C), lastM = m[m.length-1], p305 = ck305(c, C, D, preg && C ? days(C, preg) : null);
@@ -12818,7 +12934,8 @@ function ckCard(id, list){
     ${ckHeiferHtml(c, C, cat, D)}
     <div class="ckbig">
       ${big(C ? days(C, D) : "—", "Días de parida", C ? (cvKind ? `<b style="color:var(--s4)">${cvKind}</b> ` : "parto ") + fmt(C) : "novilla")}
-      ${big(sv ? days(sv.d, D) : "—", "Días de servida", sv ? `${svs.length} serv.${sv.b ? " · toro "+esc(sv.b) : ""}` : "sin servicio")}
+      ${big(sv ? days(sv.d, D) : "—", "Días de servida", (sv ? `${svAll.length} serv.${sv.b ? " · toro "+esc(sv.b) : ""}${svAll.length > svs.length ? `<br>preñez del ${fmt(sv.d)}` : ""}` : "sin servicio")
+        + (svAll.length > 1 && canDo("chequeo") ? `<br><button class="lnk" style="font-size:12px" data-cknp="${esc(id)}">¿preñez de otro servicio?</button>` : ""))}
       ${big(lastM ? (+lastM[1]).toFixed(1) : "—", "Última leche kg", lastM ? fmt(lastM[0]) : "")}
       ${big(p305 ? p305.kg305.toLocaleString("es-CO") : "—", "305 d proyectada kg", p305?.early ? "estimado (antes del pico)" : "")}
       ${big(p305?.lact ? p305.lact.toLocaleString("es-CO") : "—", "Lactancia total kg", p305?.lact ? `secado ~${fmt(preg)} · ${p305.dryDel} d` : "sin fecha de secado (no preñada)")}
@@ -13061,11 +13178,11 @@ async function ckLoadLists(){
 }
 function ckSave(){ jset(ckKey(ckFarmSel(), ckD()), ckRes); }
 $("ckBody").addEventListener("click", e=>{
+  const np = e.target.closest("[data-cknp]");
+  if (np){ const id = np.dataset.cknp, c = ckFind(id), D = ckD(), calv = c.ev.filter(x=>x.t==="calving" && x.d <= D), C = calv.length ? calv[calv.length-1].d : c.lc;
+    return npOpen(id, c.ev.filter(x=>/^service/.test(x.t) && x.d > (C||"0") && x.d <= D).map(x=>({ d:x.d, b:x.b, np:x.t==="service_np" })), ()=>ckRender()); }
   if (e.target.closest("#lsRp")){ const t = e.target, q = a => t.closest(`[${a}]`)?.getAttribute(a);
     if (q("data-lsrpf")!=null){ lsRp.f = q("data-lsrpf"); return lsRpRender(); }
-    if (e.target.id==="lsRsShare" && lsRp.rs){ const R = lsRp.rs, ins = R.rows.filter(x=>x.ok), byPen = {}; ins.forEach(x=>(byPen[x.pen || "—"] ||= []).push(x.cow_id));
-      const txt = `Resincro (OVS2) · Gestar ${RS_DOSE} mL · ${fmt(R.G)} · ${ins.length} vacas\n` + Object.keys(byPen).sort(byNum).map(pn=>`${LS_PEN_N[pn] || pn}: ${byPen[pn].join(", ")}`).join("\n");
-      (navigator.share ? navigator.share({ text:txt }) : navigator.clipboard.writeText(txt).then(()=>toast("Copiado: pégalo en WhatsApp"))).catch(()=>{}); return; }
     if (q("data-lsrpp")!=null){ lsRp.pen = q("data-lsrpp"); lsRp.ev = ""; return lsRpRender(); }
     if (q("data-lsrpe")!=null){ const v = q("data-lsrpe"); lsRp.ev = lsRp.ev===v ? "" : v; return lsRpRender(); }
     if (t.id==="lsRpPdf") return lsRpPdf();
@@ -13686,8 +13803,16 @@ function usSummaryHtml(){
     <table style="margin-top:6px;font-size:13px"><tr><th>Score</th><th style="text-align:right">N°</th><th style="text-align:right">%</th><th>Edad (días)</th></tr>
     ${[0,1,2,3,4,5].map(s=>row(`${badge(s)}`, rs.filter(r=>r.score===s))).join("")}
     ${row("2+", rs.filter(r=>r.score >= 2))}${row("3+", rs.filter(r=>r.score >= 3))}</table>
-    <button class="btn ghost" id="usShare" style="margin-top:10px">📤 Compartir resumen</button></div>`;
+    ${xpBtns("us")}</div>`;
 }
+XP.us = { table:()=>{ const rs = usToday, n = rs.length; if (!n) return null;
+  const st = list => { const a = list.map(r=>+r.age).filter(x=>isFinite(x) && x > 0).sort((x, y)=>x - y); if (!a.length) return ["", "", "", ""];
+    return [Math.round(a.reduce((x, y)=>x + y, 0)/a.length*10)/10, a.length % 2 ? a[(a.length - 1)/2] : (a[a.length/2 - 1] + a[a.length/2])/2, a[0], a[a.length - 1]]; };
+  const row = (t, list) => [t, list.length, Math.round(1000*list.length/n)/10, ...st(list)], farm = $("finca").selectedOptions[0]?.textContent || "";
+  return { name:`Ecografias ${usCur.date} ${farm}`, title:`Resumen ecografías ${fmt(usCur.date)} · ${farm}`, sheet:"Resumen",
+    sub:`Terneras escaneadas: ${n} · JB2: ${rs.filter(r=>r.jb2).length}`,
+    head:["Score", "Terneras", "%", "Edad promedio", "Mediana", "Mínima", "Máxima"],
+    rows:[...[0, 1, 2, 3, 4, 5].map(k=>row(String(k), rs.filter(r=>r.score===k))), row("2+", rs.filter(r=>r.score >= 2)), row("3+", rs.filter(r=>r.score >= 3))] }; } };
 function usSummaryText(){
   const rs = usToday, n = rs.length, pct = k => (100*k/n).toFixed(1);
   const farm = $("finca").selectedOptions[0]?.textContent || "";
@@ -13759,8 +13884,6 @@ $("usReg").addEventListener("click", async e=>{
     if (error || !data?.length) return toast("No se pudo borrar" + (error ? ": " + error.message : " (sin permiso)"));
     toast("Ecografía borrada"); return usLoadToday(); }
   if (t.id==="usSum"){ await usLoadToday(); $("usSummary").innerHTML = usSummaryHtml(); $("usSummary").scrollIntoView({ behavior:"smooth" }); return; }
-  if (t.id==="usShare"){ const txt = usSummaryText();
-    try{ if (navigator.share) await navigator.share({ text:txt }); else { await navigator.clipboard.writeText(txt); toast("Resumen copiado"); } }catch(x){} }
 });
 $("usTabs").addEventListener("change", e=>{ if (e.target.name==="usT") usSetTab(e.target.value); });
 $("finca").addEventListener("change", ()=>{ if (usTab==="hist") renderHistTx(); if (usTab==="reg"){ usHist = {}; renderUs(); usLoadToday(); } if (usTab==="sug"){ sgDate = null; renderSug(true); } });
@@ -13930,7 +14053,7 @@ async function renderSug(force){
   $("usSug").innerHTML = `<div class="card"><div class="row" style="align-items:center;gap:8px"><b style="flex:1">Sesión</b>
       <select id="sgDate" style="width:auto">${[...new Set([d, ...dates])].map(x=>`<option value="${x}" ${x===d ? "selected" : ""}>${fmt(x)}</option>`).join("")}</select></div>
       <div class="sub" style="margin-top:6px">${rows.length} terneras con score ≥ 2${pend ? ` · ⚠️ ${pend} ecografías de ese día aún no se han subido` : ""} · niveles: Primera línea → Intermedio (score 4 o 2ª vez) → Reserva (score 5 o 3ª vez)</div>
-      ${rows.length && isMain() ? `<button class="btn ghost" id="sgShare" style="margin-top:8px">📄 Compartir reporte (PDF)</button>` : ""}</div>
+      ${rows.length && isMain() ? xpBtns("sg", "margin-top:8px") : ""}</div>
     ${sgTotalsHtml(items)}
     ${rows.map(e=>{ const { h, r, done, drug, w } = byA[e.animal_id], ds = sgDose(drug, w.kg);
       return `<div class="card" data-sga="${e.animal_id}" data-sge="${e.id}">
@@ -13973,6 +14096,17 @@ async function renderHistTx(){
 }
 document.addEventListener("change", e=>{ if (e.target.id==="usHtDate"){ usHtDate = e.target.value; renderHistTx(); } });
 // reporte en PDF (formato "Reporte de Ecografía Pulmonar"): escaneadas, con tratamiento, % sanas y la lista con su antibiótico
+XP.sg = { pdf:()=>sgPdf(), table:()=>{
+  const d = sgDate, farm = $("finca").selectedOptions[0]?.textContent || "";
+  const sick = sgData.ex.filter(x=>x.exam_date===d && +x.score >= 2).sort((a, b)=>byNum(String(a.animals?.calf_id), String(b.animals?.calf_id)));
+  const drugsOf = x => { const done = (sgData.txByA[x.animal_id] || []).filter(t=>t.treatment_date===d).map(t=>t.drugs?.name || t.drug_raw).filter(Boolean);
+    if (done.length) return done; const r = sgRecommend(+x.score, sgHistory(x.animal_id, d, +x.score)); return [sgPick[x.animal_id] || r?.top?.[0]?.d || r?.best].filter(Boolean); };
+  return { name:`Tratamientos ecografia ${d} ${farm}`, title:`Tratamientos por ecografía · ${fmt(d)} · ${farm}`, sheet:"Tratamientos", sub:`${sick.length} terneras con score 2 o más`,
+    head:["Ternera", "Score", "Peso (kg)", "Medicamento", "Dosis", "Aplicado"],
+    rows:sick.map(x=>{ const w = sgWeight(x, d), ns = drugsOf(x);
+      return [x.animals?.calf_id, +x.score, w.kg != null ? Math.round(w.kg) : "", ns.join(" + "),
+        ns.map(n=>{ const ds = sgDose(n, w.kg), dr = sgData.drugs.find(z=>z.name===n); return ds ? `${sgN1(ds.ml)} mL${ds.apps > 1 ? ` x ${ds.apps}` : ""}${dr?.every_hours ? ` c/${dr.every_hours} h` : ""}` : "falta dosis"; }).join(" + "),
+        (sgData.txByA[x.animal_id] || []).some(t=>t.treatment_date===d) ? "Sí" : ""]; }) }; } };
 async function sgPdf(){
   let JsPDF; try{ JsPDF = await lsLoadJsPdf(); }catch(e){ return toast("Se necesita señal la primera vez para armar el PDF"); }
   const d = sgDate, farm = $("finca").selectedOptions[0]?.textContent || "", all = sgData.ex.filter(x=>x.exam_date===d);
@@ -14038,13 +14172,10 @@ async function sgPdf(){
   doc.setTextColor(150, 160, 175); doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.text(`Score Ollivett 0–5 · ${d} · Juan Camilo Camacho MV`, M + 6, y + 22);
   const name = `reporte_ecografia_${(farm.split(" ").pop() || "finca").toLowerCase()}_${d}.pdf`;
   const file = new File([doc.output("blob")], name, { type:"application/pdf" });
-  if (navigator.canShare?.({ files:[file] })){ try{ await navigator.share({ files:[file], title:name.replace(/\.pdf$/, "") }); }catch(e){} return; }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  await xpSave(file);
 }
 $("usSug").addEventListener("click", async e=>{
   const t = e.target, card = t.closest("[data-sga]");
-  if (t.id==="sgShare"){ t.disabled = true; await sgPdf(); t.disabled = false; return; }
   if (t.id==="sgDoseBtn"){ sgDoseOpen = !sgDoseOpen; return renderSug(); }
   if (t.id==="sgDoseSave"){
     const num = v => v==="" ? null : +String(v).replace(",", ".");
