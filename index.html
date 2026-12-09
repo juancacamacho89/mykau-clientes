@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612091215"></script>
-<script src="clientes.js?v=202612091215"></script>
+<script src="config.js?v=202612091735"></script>
+<script src="clientes.js?v=202612091735"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -394,7 +394,7 @@ details.lac td{padding:6px 8px}
           <circle cx="14" cy="23.6" r="1.6" fill="#fff" fill-opacity=".55"/><circle cx="31" cy="23.6" r="1.6" fill="#fff" fill-opacity=".55"/>
         </svg></span><b>Mastitis</b></a>
         <a class="appicon hidden" href="#finanzas" data-perm="finanzas_ver"><span class="ic" style="--g1:#ffe08a;--g2:#b8860b">💰</span><b>Finanzas</b></a>
-        <a class="appicon hidden" href="#inventario" data-perm="inventario_ver insumos_mov_alimento insumos_mov_medicamento"><span class="ic" style="--g1:#c3b5ff;--g2:#5b45c9">📦</span><b>Insumos</b><i class="badge hidden" id="badgeInv"></i></a>
+        <a class="appicon hidden" href="#inventario" data-perm="inventario_ver insumos_mov_alimento insumos_mov_medicamento insumos_mov_detergente insumos_mov_combustible"><span class="ic" style="--g1:#c3b5ff;--g2:#5b45c9">📦</span><b>Insumos</b><i class="badge hidden" id="badgeInv"></i></a>
         <a class="appicon hidden" href="#salud" data-perm="salud_ver salud_tratar salud_reportar"><span class="ic" style="--g1:#5fd0a5;--g2:#178a62">🩺</span><b>Salud</b><i class="badge hidden" id="badgeSalud"></i></a>
         <a class="appicon" href="#leche" data-perm="pesaje_registrar"><span class="ic" style="--g1:#7cc4ff;--g2:#2f6fd6"><svg viewBox="0 0 48 48" aria-hidden="true">
           <path d="M7 8h34a3 3 0 0 1 3 3v7c0 8-9 13-20 13S4 26 4 18v-7a3 3 0 0 1 3-3z" fill="#fff"/>
@@ -951,7 +951,7 @@ let me = null;   // id del usuario con sesión (para saber qué registros puede 
 //   "R" registrar · "V" ver · "N" no le aparece. Se guardan en el celular para usar sin señal.
 let perms = jget0("perms", {}), myProfile = store.get("profile") || "";
 function jget0(k, d){ try{ return JSON.parse(store.get(k)) ?? d; }catch(e){ return d; } }
-const PERM_FALLBACK = { vacas_repro:"vacas_ver", calidad_ver:"reporte_editar",
+const PERM_FALLBACK = { insumos_mov_detergente:"insumos_mov_medicamento", insumos_mov_combustible:"insumos_mov_medicamento", vacas_repro:"vacas_ver", calidad_ver:"reporte_editar",
   salud_ver:"vacas_ver", salud_tratar:"vacas_parto", salud_diagnostico:"reporte_editar", inventario_ver:"reporte_editar",
   pastos_ver:"reporte_editar", pastos_registrar:"reporte_editar", produccion_ver:"reporte_editar", registros_todos:"reporte_editar", pesot_registrar:"vacas_parto", vacas_destete:"pesot_registrar",
   vacas_secado:"vacas_parto", vacas_salida:"vacas_parto", terneras_registrar:"reporte_editar", listas_ver:"vacas_repro", generador_ver:"listas_ver",
@@ -1238,7 +1238,7 @@ function setTab(tab){
 // pantallas y el permiso que las abre (si no lo tiene, vuelve al inicio)
 const TAB_PERM = { terneras:"terneras_historial terneras_vigilar terneras_registrar", traslados:"traslados", leche:"pesaje_registrar",
   diaria:"diaria_registrar diaria_totales diaria_resumen", reporte:"reporte_ver produccion_ver pastos_ver calidad_ver", registros:"registros_ver", chequeo:"chequeo chequeo_tratamientos chequeo_resultados",
-  mastitis:"mastitis_historial mastitis_vigilar mastitis_registrar", salud:"salud_ver salud_tratar salud_reportar", pastos:"pastos_ver pastos_registrar", pesot:"pesot_registrar", listas:"listas_ver", generador:"generador_ver", lacto:"lacto_ver lacto_registrar", inventario:"inventario_ver insumos_mov_alimento insumos_mov_medicamento", finanzas:"finanzas_ver", toros:"toros_ver toros_registrar", racion:"racion_ver racion_registrar", ronda:"ronda_registrar ronda_ver consumo_concentrado", rapido:"vacas_servicio vacas_celo vacas_secado salud_tratar traslados vacas_salida", vaca:"vacas_ver" };
+  mastitis:"mastitis_historial mastitis_vigilar mastitis_registrar", salud:"salud_ver salud_tratar salud_reportar", pastos:"pastos_ver pastos_registrar", pesot:"pesot_registrar", listas:"listas_ver", generador:"generador_ver", lacto:"lacto_ver lacto_registrar", inventario:"inventario_ver insumos_mov_alimento insumos_mov_medicamento insumos_mov_detergente insumos_mov_combustible", finanzas:"finanzas_ver", toros:"toros_ver toros_registrar", racion:"racion_ver racion_registrar", ronda:"ronda_registrar ronda_ver consumo_concentrado", rapido:"vacas_servicio vacas_celo vacas_secado salud_tratar traslados vacas_salida", vaca:"vacas_ver" };
 function route(){
   const h = decodeURIComponent(location.hash.slice(1));
   const tk = Object.keys(TAB_PERM).find(k=>h.startsWith(k));
@@ -1300,7 +1300,7 @@ const UP_FUNCS = [
   ["Pastos", [["pastos_ver","Ver potreros y pastoreos"],["pastos_registrar","Registrar labores, pastoreo, aforo y lluvia"]]],
   ["Registros", [["registros_ver","Ver mis registros"],["registros_todos","Ver registros de todos los usuarios"]]],
   ["Otros", [["traslados","Registrar traslados"],["pesot_registrar","Registrar pesaje de terneras y novillas"],["vacas_destete","Registrar destete de terneras"],["listas_ver","Ver listas de trabajo"],["generador_ver","Usar generador de listas"]]],
-  ["Insumos", [["inventario_ver","Ver inventario de insumos"],["insumos_mov_alimento","Registrar movimientos de alimento"],["insumos_mov_medicamento","Registrar movimientos de medicamentos"]]],
+  ["Insumos", [["inventario_ver","Ver inventario de insumos"],["insumos_mov_alimento","Registrar movimientos de alimento"],["insumos_mov_medicamento","Registrar movimientos de medicamentos"],["insumos_mov_detergente","Registrar movimientos de detergentes (ordeño)"],["insumos_mov_combustible","Registrar movimientos de combustibles y aceites"]]],
   ["Toros y semen", [["toros_ver","Ver toros y semen"],["toros_registrar","Registrar semen, traslados y toros"]]],
   ["Suplementación", [["racion_ver","Ver suplementación (ración de concentrado)"],["racion_registrar","Guardar ración de concentrado"]]],
   ["Reporte de ganadería", [["ronda_ver","Ver reporte diario de ganadería"],["ronda_registrar","Registrar reporte diario de ganadería"],["consumo_concentrado","Registrar consumos de concentrado por lote"]]]];
@@ -11153,10 +11153,10 @@ $("finBody").addEventListener("click", async e=>{
 // Registran los perfiles INV_PROFILES; el resto con "ver inventario" solo consulta. Necesita señal.
 const IV_CATS = ["Antibiótico","Antiinflamatorio / analgésico","Hormona","Antiparasitario","Vacuna","Vitamina / mineral","Suero / fluidos",
   "Anestésico / sedante","Digestivo / hepático","Tópico / cascos","Desinfectante / sellador","Reactivo / diagnóstico","Otro medicamento",
-  "Material veterinario","Concentrado","Sal mineralizada","Semen","Fertilizante","Semilla","Herbicida / plaguicida","Insecticida",
+  "Material veterinario","Detergente","Combustibles","Concentrado","Sal mineralizada","Semen","Fertilizante","Semilla","Herbicida / plaguicida","Insecticida",
   "Fungicida","Herbicida","Foliar","Forraje conservado","Otro"];
 const IV_UNITS = ["mL","L","g","kg","unidad","dosis","jeringa","bolo","pajilla","bulto","frasco"];
-const IV_DRUG = c => !["Material veterinario","Reactivo / diagnóstico","Desinfectante / sellador","Concentrado","Sal mineralizada","Semen",
+const IV_DRUG = c => !["Material veterinario","Reactivo / diagnóstico","Desinfectante / sellador","Detergente","Combustibles","Concentrado","Sal mineralizada","Semen",
   "Fertilizante","Semilla","Herbicida / plaguicida","Insecticida","Fungicida","Herbicida","Foliar","Forraje conservado","Otro",""].includes(c || "");
 const IV_FEED = [["","No"],["concentrate_bags","Concentrado"],["kau_bags","KAU"],["silage_bags","Silo"]];
 const IV_KIND = { entrada:"📥 Entrada", ajuste:"🔢 Conteo", salida:"📤 Salida", traslado:"🔁 Traslado" };
@@ -11496,8 +11496,12 @@ async function ivCountSave0(){
 const IV_FEEDCATS = ["Concentrado","Sal mineralizada","Forraje conservado"];
 const IV_MEDCATS = ["Antibiótico","Antiinflamatorio / analgésico","Hormona","Antiparasitario","Vacuna","Vitamina / mineral","Suero / fluidos",
   "Anestésico / sedante","Digestivo / hepático","Tópico / cascos","Desinfectante / sellador","Reactivo / diagnóstico","Otro medicamento","Material veterinario"];
-const ivMvGroups = () => [canDo("insumos_mov_alimento") && ["alim","🌾 Alimento"], canDo("insumos_mov_medicamento") && ["med","💊 Medicamentos"]].filter(Boolean);
-const ivInGrp = (sp, g) => !!sp && (g==="alim" ? IV_FEEDCATS : IV_MEDCATS).includes(sp.category);
+const IV_DETCATS = ["Detergente"], IV_FUELCATS = ["Combustibles"];   // combustibles: aceites (bomba de vacío, 15W40), ACPM…
+// detergentes: lavado del equipo de ordeño (alcalino, ácido, desinfectante, presellador, Double Block): se llevan al hato por galones o litros
+const ivMvGroups = () => [canDo("insumos_mov_alimento") && ["alim","🌾 Alimento"], canDo("insumos_mov_medicamento") && ["med","💊 Medicamentos"],
+  canDo("insumos_mov_detergente") && ["det","🧴 Detergentes"], canDo("insumos_mov_combustible") && ["fuel","⛽ Combustibles"]].filter(Boolean);
+const ivGrpCats = g => g==="alim" ? IV_FEEDCATS : g==="det" ? IV_DETCATS : g==="fuel" ? IV_FUELCATS : IV_MEDCATS;
+const ivInGrp = (sp, g) => !!sp && ivGrpCats(g).includes(sp.category);
 const ivMvLine = () => ({ code:"", unit:"pack", qty:"" });
 let ivMv = { grp:"", cat:"", mode:"salida", to:null, date:null, lot:"", supplier:"", invoice:"", note:"", lines:[ivMvLine()] };
 // producto escrito → código (solo los del grupo: alimento o medicamentos)
@@ -11512,7 +11516,7 @@ function ivMvHtml(){
   if (!gs.length) return `<div class="card"><div class="empty">Tu perfil no registra movimientos.</div></div>`;
   if (!gs.some(g=>g[0]===m.grp)) m.grp = gs[0][0];
   const all = ivData.supplies.filter(x=>x.active!==false && ivInGrp(x, m.grp)), alim = m.grp==="alim";
-  const cats = (alim ? IV_FEEDCATS : IV_MEDCATS).filter(c=>all.some(x=>x.category===c));
+  const cats = ivGrpCats(m.grp).filter(c=>all.some(x=>x.category===c));
   if (m.cat && !cats.includes(m.cat)) m.cat = "";
   const L = all.filter(x=>!m.cat || x.category===m.cat).sort((a, b)=>a.name.localeCompare(b.name));
   const lots = [...new Set([...jget(`psField:${ivState.farm}`, []), ...jget(`rnData:${ivState.farm}`, { lots:[] }).lots.map(l=>l.name)])];
@@ -11541,7 +11545,7 @@ function ivMvHtml(){
         : "Lo que sale y no queda en un tratamiento de Salud (los tratamientos descuentan solos): se dañó, se venció, préstamo…"}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <div><label>Fecha</label><input id="ivMvDate" type="date" value="${m.date || today()}" max="${today()}" style="min-width:0"></div>
-        ${inn || tr || alim ? "" : `<div><label>${alim ? "Lote" : "Para qué"}</label><input id="ivMvLot" value="${esc(m.lot)}" list="ivMvLots" placeholder="${alim ? "ej. PROXIMAS" : "ej. se venció"}" style="min-width:0"></div>`}</div>
+        ${inn || tr || alim ? "" : `<div><label>${alim ? "Lote" : "Para qué"}</label><input id="ivMvLot" value="${esc(m.lot)}" list="ivMvLots" placeholder="${alim ? "ej. PROXIMAS" : m.grp==="det" ? "ej. hato R1 / sala de ordeño" : m.grp==="fuel" ? "ej. bomba de vacío / tractor" : "ej. se venció"}" style="min-width:0"></div>`}</div>
       <datalist id="ivMvLots">${alim ? lots.map(l=>`<option value="${esc(l)}">`).join("") : ""}</datalist>
       <label>Categoría</label><div class="chips sm ckpan" style="padding:0"><div class="chips sm">${cats.map(c=>`<button class="${m.cat===c ? "on" : ""}" data-mvcat="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>
       <label>Productos${m.cat ? ` · ${esc(m.cat)}` : ""}</label>${m.lines.map(line).join("")}
@@ -11549,7 +11553,7 @@ function ivMvHtml(){
       <label>Nota (opcional)</label><input id="ivMvNote" value="${esc(m.note)}" maxlength="200">
       <div class="err" id="ivErr"></div>
       <button class="btn" id="ivMvSave" style="margin-top:12px">${tr ? "Guardar traslado" : inn ? "Guardar ingreso" : "Guardar salida"}</button></div>
-    <div class="card"><b>Últimos ingresos, salidas y traslados de ${alim ? "alimento" : "medicamentos"}</b>${ivMovesHtml(recent)}</div>`;
+    <div class="card"><b>Últimos ingresos, salidas y traslados de ${alim ? "alimento" : m.grp==="det" ? "detergentes" : m.grp==="fuel" ? "combustibles" : "medicamentos"}</b>${ivMovesHtml(recent)}</div>`;
 }
 async function ivMvSave(){
   if (ivBusy) return; ivBusy = true;
