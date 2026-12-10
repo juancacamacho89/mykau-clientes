@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612091735"></script>
-<script src="clientes.js?v=202612091735"></script>
+<script src="config.js?v=202612101426"></script>
+<script src="clientes.js?v=202612101426"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -1218,7 +1218,7 @@ function setTab(tab){
   if (tab==="lacto") initLacto();
   $("tabInv").classList.toggle("hidden", tab!=="inventario");
   $("tabFin").classList.toggle("hidden", tab!=="finanzas");
-  if (tab==="finanzas") initFin(); else if ($("finBody")?.dataset.on) { $("finBody").innerHTML = ""; delete $("finBody").dataset.on; }   // no dejar los datos abiertos
+  if (tab==="finanzas") initFin(); else if ($("finBody")?.dataset.on) { $("finBody").innerHTML = ""; delete $("finBody").dataset.on; finFull(false); }   // no dejar los datos abiertos
   if (tab==="inventario") initInv();
   if (tab==="generador") initGen();
   $("tabToros").classList.toggle("hidden", tab!=="toros");
@@ -10828,7 +10828,7 @@ $("finBody").addEventListener("change", e=>{ if (e.target.name==="finT"){ finTab
 async function initFin(){
   const box = $("finBody");
   if (!navigator.onLine){ box.innerHTML = `<div class="card"><div class="empty">Finanzas necesita señal.</div></div>`; return; }
-  box.dataset.on = "1";
+  box.dataset.on = "1"; finFull(false);
   if (finTab==="ll") return llShow();
   if (finTab==="bn") return bnShow();
   box.innerHTML = finTabs() + `<div class="card"><div class="empty">Cargando…</div></div>`;
@@ -10851,26 +10851,25 @@ async function initFin(){
       if (!q && !qSel.value){ qResults = []; document.getElementById('qSum').innerHTML = 'Escribe un proveedor, producto, cuenta o número de factura (o escoge un grupo) para buscar.'; document.getElementById('qTable').innerHTML = ''; return; }
       return orig(); };
   })();<\/script></body>`);
-  box.innerHTML = finTabs() + `<iframe id="finFrame" title="Dashboard financiero" scrolling="no" style="width:100%;border:0;border-radius:14px;background:#fff;height:calc(100vh - 160px);height:calc(100dvh - 160px);display:block"></iframe>`;
-  // el marco crece hasta el alto del tablero: se baja con toda la página (antes el marco tenía alto fijo y en el celular
-  // la barra de filtros pegada + la cabecera dejaban un pedazo pequeño para las gráficas · Juan 28/11/2026)
+  // en el celular la barra de filtros (234 px) no queda pegada arriba: se mueve con la página y deja ver las gráficas
+  if (html.includes("</head>")) html = html.replace("</head>", `<style>@media (max-width:700px){ .filters{ position:static !important; } }</style></head>`);
+  // Juan 10/12/2026: "se sigue bloqueando la pantalla". El tablero iba en un marco que se estiraba hasta 9.000–17.000 px
+  // dentro de la página y en el iPhone ese marco se tragaba el deslizamiento. Ahora va a PANTALLA COMPLETA con su propio
+  // desplazamiento (como una página normal) y una barra arriba para volver o cambiar de pestaña.
+  box.innerHTML = finTabs() + `<div id="finFull" style="position:fixed;inset:0;z-index:1650;display:flex;flex-direction:column;background:var(--bg)">
+      <div style="display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;border-bottom:1px solid var(--line);background:var(--card)">
+        <button class="back" data-home aria-label="Inicio" style="flex:none">‹</button>
+        <b style="flex:1">📊 Finanzas</b>
+        <button class="chip" data-finfull="ll">💧 Litros libres</button><button class="chip" data-finfull="bn">💵 Bonificaciones</button></div>
+      <iframe id="finFrame" title="Dashboard financiero" style="flex:1;width:100%;border:0;background:#fff;display:block"></iframe></div>`;
+  finFull(true);
   const fr = $("finFrame");
-  fr.addEventListener("load", ()=>{
-    try{
-      // mientras se escribe en el tablero (buscador) el marco no cambia de alto: en el celular eso hacía saltar la página y no dejaba escribir
-      const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(d.activeElement?.tagName || "");
-      const d = fr.contentDocument, fit = () => { if (typing() || !d.body) return;
-        // alto del contenido (no scrollHeight: nunca baja del alto del marco, y al pasar a una pestaña corta quedaba un espacio en blanco enorme)
-        const h = Math.ceil(d.body.getBoundingClientRect().bottom + (parseFloat(d.defaultView.getComputedStyle(d.body).marginBottom) || 0)) + 8;
-        if (h > 50) fr.style.height = h + "px"; };
-      d.addEventListener("focusout", ()=>setTimeout(fit, 50));
-      fit(); [300, 1000, 2500].forEach(t=>setTimeout(fit, t));
-      if (window.ResizeObserver && d.body) new ResizeObserver(fit).observe(d.body);
-    }catch(e){ /* si no se puede leer el tablero, queda el alto fijo de antes */ }
-  });
   fr.srcdoc = html;
 }
 
+// pantalla completa del tablero: el fondo no se mueve mientras está abierta
+function finFull(on){ document.documentElement.style.overflow = on ? "hidden" : ""; document.body.style.overflow = on ? "hidden" : ""; }
+$("finBody").addEventListener("click", e=>{ const b = e.target.closest("[data-finfull]"); if (b){ finTab = b.dataset.finfull; initFin(); } });
 // ═══════════ LITROS LIBRES DE CONCENTRADO (Finanzas, solo Admin Principal) ═══════════
 // Igual a la pestaña LITROS LIBRES del Programa de Seguimiento: ingresos (litros × precio) menos concentrados,
 // Kau, maíz, lactotropina y abonos/fumigos/semillas → litros que quedan libres. Ene-2023 a sep-2026 vienen del
@@ -11024,6 +11023,8 @@ $("finBody").addEventListener("change", e=>{
 // Los pagos se anotan aquí (pregnancy_bonus_payments): "pagar hasta" deja pagado todo lo de ese inseminador hasta ese DPR.
 let bn = null;
 const bnTot = r => (+r.bonus || 0) + (+r.penalty_bull || 0) + (+r.penalty_early || 0);
+// pago parcial (Juan, 09/12/2026): cada pago guarda lo que se debía (due) y lo que se pagó (amount); la diferencia queda como saldo
+const bnSaldo = i => (bn?.pays || []).filter(x=>x.inseminator===i).reduce((a, x)=>a + (+(x.due ?? x.amount) || 0) - (+x.amount || 0), 0);
 const bnMoney = v => (v < 0 ? "−$" : "$") + Math.abs(Math.round(v)).toLocaleString("es-CO");
 function bnWhy(r){
   const t = [];
@@ -11043,13 +11044,15 @@ async function bnShow(){
     sb.from("pregnancy_bonus_rules").select("rules,updated_at").eq("id", 1).maybeSingle()]);
   if (b.error){ box.innerHTML = finTabs() + `<div class="card"><div class="empty">${/does not exist|schema cache/i.test(b.error.message) ? "Falta correr SQL/bonificacion_prenez.sql en Supabase." : esc(b.error.message)}</div></div>`; return; }
   const rules = rl?.data?.rules || null;
-  bn = { rows:b.data || [], pays:p.data || [], ins:bn?.ins || null, all:bn?.all || false, rules, edit:bn?.edit ? JSON.parse(JSON.stringify(rules)) : null, at:rl?.data?.updated_at };
+  bn = { rows:b.data || [], pays:p.data || [], ins:bn?.ins || null, all:bn?.all || false, rules, edit:bn?.edit ? JSON.parse(JSON.stringify(rules)) : null, at:rl?.data?.updated_at, pay:null };
   bnRender();
 }
 function bnRender(){
   const rows = bn.rows.filter(r=>bn.all || !r.paid), name = r => r.inseminator || "(sin inseminador)";
-  const ins = [...new Set(rows.map(name))].sort();
   const sum = xs => xs.reduce((a, r)=>a + bnTot(r), 0);
+  const withSaldo = [...new Set(bn.pays.map(x=>x.inseminator))].filter(i=>Math.round(bnSaldo(i)) !== 0);
+  const ins = [...new Set([...rows.map(name), ...withSaldo])].sort();
+  const saldoAll = withSaldo.reduce((a, i)=>a + bnSaldo(i), 0);
   const chks = [...new Set(rows.map(r=>r.dpr_date))].sort().reverse();
   const cell = (d, i) => { const xs = rows.filter(r=>r.dpr_date===d && name(r)===i); return xs.length ? `${bnMoney(sum(xs))}<div class="sub">${xs.length}</div>` : ""; };
   const sel = bn.ins, det = sel ? rows.filter(r=>name(r)===sel).sort((a, b)=>b.dpr_date.localeCompare(a.dpr_date) || byNum(a.cow_id, b.cow_id)) : [];
@@ -11057,13 +11060,15 @@ function bnRender(){
   $("finBody").innerHTML = finTabs() + `<div class="card"><b>💵 Bonificación por preñez</b>
       <div class="sub">Se paga en el DPR al inseminador del servicio que preñó · se calcula solo con los chequeos · ya pagado todo hasta el DPR del 15/04/2026</div>
       <div class="chips sm ckpan" style="padding:0;margin-top:8px"><div class="chips sm"><button class="${bn.all ? "" : "on"}" data-bnall="0">Pendientes por pagar</button><button class="${bn.all ? "on" : ""}" data-bnall="1">Todo desde el 16/04</button></div></div>
-      <div class="rpk" style="margin-top:8px"><div><b>${bnMoney(sum(rows))}</b><span>${bn.all ? "total" : "por pagar"}</span></div><div><b>${rows.length}</b><span>preñeces</span></div></div></div>
+      <div class="rpk" style="margin-top:8px"><div><b>${bnMoney(sum(rows) + (bn.all ? 0 : saldoAll))}</b><span>${bn.all ? "total" : "por pagar"}</span></div><div><b>${rows.length}</b><span>preñeces</span></div>${!bn.all && Math.round(saldoAll) ? `<div><b>${bnMoney(saldoAll)}</b><span>saldo de pagos anteriores</span></div>` : ""}</div></div>
+    ${bn.pay ? bnPayHtml(bn.pay) : ""}
     <div class="card"><b>Por inseminador</b><div class="sub">Toca uno para ver vaca por vaca</div>
       <table class="ivt" style="font-size:14px;margin-top:6px"><tr><th>Inseminador</th><th style="text-align:right">Preñeces</th><th style="text-align:right">${bn.all ? "Total" : "Por pagar"}</th><th></th></tr>
-      ${ins.map(i=>{ const xs = rows.filter(r=>name(r)===i), lp = lastPay(i), pend = xs.filter(r=>!r.paid);
-        return `<tr data-bnins="${esc(i)}" style="cursor:pointer;${sel===i ? "background:color-mix(in srgb,var(--accent) 14%,transparent)" : ""}"><td><b>${esc(i)}</b>${lp ? `<div class="sub">último pago ${fmt(lp.paid_on)}: hasta DPR ${fmt(lp.paid_through)}</div>` : ""}</td>
-          <td style="text-align:right">${xs.length}</td><td style="text-align:right"><b>${bnMoney(sum(xs))}</b></td>
-          <td>${pend.length && i!=="(sin inseminador)" ? `<button class="btn" data-bnpay="${esc(i)}" style="width:auto;padding:6px 10px;font-size:13px">Pagar</button>` : ""}</td></tr>`; }).join("")
+      ${ins.map(i=>{ const xs = rows.filter(r=>name(r)===i), lp = lastPay(i), pend = xs.filter(r=>!r.paid), sd = bnSaldo(i);
+        return `<tr data-bnins="${esc(i)}" style="cursor:pointer;${sel===i ? "background:color-mix(in srgb,var(--accent) 14%,transparent)" : ""}"><td><b>${esc(i)}</b>${lp ? `<div class="sub">último pago ${fmt(lp.paid_on)}: ${bnMoney(+lp.amount || 0)}${lp.paid_through ? ` · hasta DPR ${fmt(lp.paid_through)}` : ""}</div>` : ""}
+            ${Math.round(sd) ? `<div class="sub" style="color:var(--s4)">saldo de pagos anteriores: ${bnMoney(sd)}</div>` : ""}</td>
+          <td style="text-align:right">${xs.length}</td><td style="text-align:right"><b>${bnMoney(sum(xs) + (bn.all ? 0 : sd))}</b></td>
+          <td>${(pend.length || Math.round(sd) > 0) && i!=="(sin inseminador)" ? `<button class="btn" data-bnpay="${esc(i)}" style="width:auto;padding:6px 10px;font-size:13px">Pagar</button>` : ""}</td></tr>`; }).join("")
         || `<tr><td colspan="4"><div class="empty">Nada pendiente 👍</div></td></tr>`}</table></div>
     ${sel ? `<div class="card" style="border:2px solid var(--accent)"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(sel)} · ${det.length} preñeces · ${bnMoney(sum(det))}</b><button class="lnk" data-bnins="${esc(sel)}">cerrar</button></div>
       <div style="overflow-x:auto;margin-top:6px"><table class="ivt" style="font-size:13px;white-space:nowrap"><tr><th>DPR</th><th>Vaca</th><th>Servicio</th><th>Toro</th><th>Por qué</th><th style="text-align:right">Valor</th></tr>
@@ -11073,9 +11078,30 @@ function bnRender(){
       <div style="overflow-x:auto;margin-top:6px"><table class="ivt" style="font-size:12px;white-space:nowrap"><tr><th>DPR</th>${ins.map(i=>`<th style="text-align:right">${esc(i)}</th>`).join("")}<th style="text-align:right">Total</th></tr>
       ${chks.map(d=>`<tr><td><b>${fmt(d)}</b></td>${ins.map(i=>`<td style="text-align:right">${cell(d, i)}</td>`).join("")}<td style="text-align:right"><b>${bnMoney(sum(rows.filter(r=>r.dpr_date===d)))}</b></td></tr>`).join("")}</table></div></div>
     ${bnRulesHtml()}
-    ${bn.pays.length ? `<div class="card"><b>Pagos registrados</b><table class="ivt" style="font-size:13px;margin-top:6px"><tr><th>Fecha</th><th>Inseminador</th><th>Hasta DPR</th><th style="text-align:right">Valor</th></tr>
-      ${bn.pays.slice(0, 20).map(x=>`<tr><td>${fmt(x.paid_on)}</td><td>${esc(x.inseminator)}</td><td>${fmt(x.paid_through)}</td><td style="text-align:right">${x.amount!=null ? bnMoney(+x.amount) : "—"}</td></tr>`).join("")}</table></div>` : ""}
+    ${bn.pays.length ? `<div class="card"><b>Pagos registrados</b><div style="overflow-x:auto"><table class="ivt" style="font-size:13px;margin-top:6px;white-space:nowrap"><tr><th>Fecha</th><th>Inseminador</th><th>Hasta DPR</th><th style="text-align:right">Debía</th><th style="text-align:right">Pagado</th><th style="text-align:right">Quedó debiendo</th></tr>
+      ${bn.pays.slice(0, 20).map(x=>{ const due = +(x.due ?? x.amount) || 0, paid = +x.amount || 0, left = due - paid;
+        return `<tr><td>${fmt(x.paid_on)}</td><td>${esc(x.inseminator)}${x.notes ? `<div class="sub" style="white-space:normal">${esc(x.notes)}</div>` : ""}</td><td>${x.paid_through ? fmt(x.paid_through) : "—"}</td>
+          <td style="text-align:right">${bnMoney(due)}</td><td style="text-align:right"><b>${bnMoney(paid)}</b></td><td style="text-align:right;${Math.round(left) ? "color:var(--s4);font-weight:700" : ""}">${Math.round(left) ? bnMoney(left) : "—"}</td></tr>`; }).join("")}</table></div></div>` : ""}
     <div style="height:20px"></div>`;
+}
+// recuadro para registrar el pago: preñeces nuevas + saldo anterior; se escribe lo que de verdad se pagó
+function bnPayCalc(who){
+  const pend = bn.rows.filter(r=>!r.paid && (r.inseminator || "(sin inseminador)")===who);
+  const nuevo = pend.reduce((s, r)=>s + bnTot(r), 0), saldo = bnSaldo(who);
+  return { pend, nuevo, saldo, total: nuevo + saldo, last: pend.map(r=>r.dpr_date).sort().pop() || null };
+}
+function bnPayHtml(who){
+  const c = bnPayCalc(who);
+  return `<div class="card hsform" style="border:2px solid var(--accent)"><b>💵 Pago a ${esc(who)}</b>
+    <div style="display:grid;grid-template-columns:1fr auto;gap:4px;margin-top:8px;font-size:15px">
+      <span>${c.pend.length} preñeces nuevas${c.last ? ` (DPR hasta el ${fmt(c.last)})` : ""}</span><b style="text-align:right">${bnMoney(c.nuevo)}</b>
+      ${Math.round(c.saldo) ? `<span>Saldo de pagos anteriores</span><b style="text-align:right">${bnMoney(c.saldo)}</b>` : ""}
+      <span><b>Total a pagar</b></span><b style="text-align:right;font-size:18px">${bnMoney(c.total)}</b></div>
+    <label>Valor pagado</label><input id="bnPayAmt" type="text" inputmode="numeric" value="${Math.max(0, Math.round(c.total))}" style="font-size:22px;font-weight:800">
+    <div class="sub" id="bnPayLeft" style="margin-top:4px">Si pagas menos, la diferencia queda como saldo para el próximo pago.</div>
+    <label>Nota (opcional)</label><input id="bnPayNote" placeholder="ej. abono, efectivo, transferencia">
+    <div class="err" id="bnPayErr"></div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" data-bnpaycancel>Cancelar</button><button class="btn" data-bnpaysave="${esc(who)}">Registrar pago</button></div></div>`;
 }
 // reglas de pago editables (tabla pregnancy_bonus_rules): tramos de días en leche, novillas, castigos y pagado hasta
 function bnRulesHtml(){
@@ -11133,15 +11159,22 @@ $("finBody").addEventListener("click", async e=>{
   if (!bn || finTab!=="bn") return;
   const t = e.target, a = t.closest("[data-bnall]"), i = t.closest("[data-bnins]"), pay = t.closest("[data-bnpay]");
   if (a){ bn.all = a.dataset.bnall==="1"; return bnRender(); }
-  if (pay){
-    e.stopPropagation();
-    const who = pay.dataset.bnpay, pend = bn.rows.filter(r=>!r.paid && (r.inseminator || "(sin inseminador)")===who);
-    const last = pend.map(r=>r.dpr_date).sort().pop(), amt = pend.reduce((s, r)=>s + bnTot(r), 0);
-    if (!confirm(`¿Registrar el pago a ${who}?\n\n${pend.length} preñeces con DPR hasta el ${fmt(last)}\nValor: ${bnMoney(amt)}\n\nQuedan como pagadas.`)) return;
-    pay.disabled = true;
-    const { error } = await sb.from("pregnancy_bonus_payments").insert({ inseminator:who, paid_through:last, amount:amt, paid_on:today() });
-    if (error){ pay.disabled = false; return toast("No se pudo registrar: " + error.message); }
-    toast(`Pago a ${who} registrado ✓`); return bnShow();
+  if (pay){ e.stopPropagation(); bn.pay = pay.dataset.bnpay; bnRender(); $("bnPayAmt")?.focus(); window.scrollTo({ top:0, behavior:"smooth" }); return; }
+  if (t.closest("[data-bnpaycancel]")){ bn.pay = null; return bnRender(); }
+  const ps = t.closest("[data-bnpaysave]");
+  if (ps){
+    const who = ps.dataset.bnpaysave, c = bnPayCalc(who), err = m => ($("bnPayErr").textContent = m);
+    const paid = +String($("bnPayAmt").value).replace(/[.$\s]/g, "").replace(",", ".");
+    if (!isFinite(paid) || paid < 0) return err("Escribe el valor pagado (solo números).");
+    if (paid > c.total + 0.5 && !confirm(`El valor pagado (${bnMoney(paid)}) es mayor que lo que se debe (${bnMoney(c.total)}). ¿Registrarlo igual?`)) return;
+    const left = c.total - paid;
+    if (!confirm(`¿Registrar el pago a ${who}?\n\nDebía: ${bnMoney(c.total)}\nPagado: ${bnMoney(paid)}${Math.round(left) ? `\nQueda debiendo: ${bnMoney(left)}` : ""}${c.pend.length ? `\n\nLas ${c.pend.length} preñeces con DPR hasta el ${fmt(c.last)} quedan como pagadas.` : ""}`)) return;
+    ps.disabled = true;
+    const lp = bn.pays.find(x=>x.inseminator===who);
+    const { error } = await sb.from("pregnancy_bonus_payments").insert({ inseminator:who, paid_through: c.last || lp?.paid_through || null,
+      due: Math.round(c.total), amount: Math.round(paid), paid_on:today(), notes: $("bnPayNote").value.trim() || null });
+    if (error){ ps.disabled = false; return err(/column|schema cache/i.test(error.message) ? "Falta correr la parte de PAGO PARCIAL de SQL/bonificacion_prenez.sql" : "No se pudo registrar: " + error.message); }
+    toast(`Pago a ${who} registrado ✓${Math.round(left) ? " · queda debiendo " + bnMoney(left) : ""}`); return bnShow();
   }
   const cw = t.closest("[data-cow]"); if (cw) return openCow(cw.dataset.cow);
   if (i){ bn.ins = bn.ins===i.dataset.bnins ? null : i.dataset.bnins; return bnRender(); }
