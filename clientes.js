@@ -51,7 +51,7 @@
         tag.style.cssText = "position:absolute;top:2px;left:50%;transform:translateX(-50%);font-size:10px;font-style:normal;background:#888;color:#fff;border-radius:6px;padding:0 5px";
         el.style.position = "relative"; el.appendChild(tag); }
       if (!off && tag) tag.remove(); }); },
-    client: localStorage.getItem("mkClient") || "",   // código del cliente activo
+    client: MKLS.getItem("mkClient") || "",   // código del cliente activo
     clients: [],                                       // clientes a los que entra este usuario
     farmClient: {},                                    // finca → cliente
     ok: k => !DENY.has(k) && (ALLOW.has(k) || /^vacas_/.test(k)) && (!EXPLICIT.has(k) || mkcExplicit(k)) && (isBoss() || !modOff(k)),
@@ -74,7 +74,7 @@
           .catch(() => {});
         MKC.clients = [...new Set((rows || []).map(f => f.client).filter(Boolean))].sort();
         if (!MKC.clients.includes(MKC.client)) MKC.client = MKC.clients[0] || "";
-        localStorage.setItem("mkClient", MKC.client);
+        MKLS.setItem("mkClient", MKC.client);
         drawPicker(); drawFarmBox();
         return MKC;
       })
@@ -83,7 +83,7 @@
   }
   // fincas del cliente activo · las que la persona escogió NO ver en ☰ → "🏡 Fincas que veo" (en este celular; Juan 27/11/2026)
   const clientFarms = () => Object.keys(MKC.farmClient).filter(f => MKC.farmClient[f] === MKC.client);
-  const hideFarms = () => { try { return new Set(JSON.parse(localStorage.getItem("mkHideFarms") || "[]").map(String)); } catch (e) { return new Set(); } };
+  const hideFarms = () => { try { return new Set(JSON.parse(MKLS.getItem("mkHideFarms") || "[]").map(String)); } catch (e) { return new Set(); } };
   const myFarmIds = () => { const all = clientFarms(), h = hideFarms(), v = all.filter(f => !h.has(String(f))); return v.length ? v : all; };
   const farmsHidden = () => myFarmIds().length < clientFarms().length;
   const pre = () => MKC.client;
@@ -218,10 +218,10 @@
           const t = e.target.closest("[data-mkcfarm]"); if (!t) return;
           const h = hideFarms(); t.checked ? h.delete(t.dataset.mkcfarm) : h.add(t.dataset.mkcfarm);
           if (fs.every(f => h.has(String(f)))) { t.checked = true; return alert("Deja al menos una finca prendida"); }
-          localStorage.setItem("mkHideFarms", JSON.stringify([...h]));
+          MKLS.setItem("mkHideFarms", JSON.stringify([...h]));
           // lo guardado en el celular era con las fincas anteriores: se vuelve a bajar
-          const keep = {}; for (const k of Object.keys(localStorage)) if (/^sb-|^mkClient$|^mkHideFarms$|^perms$|^profile$|^myName$/.test(k)) keep[k] = localStorage.getItem(k);
-          localStorage.clear(); for (const k in keep) localStorage.setItem(k, keep[k]);
+          const keep = {}; for (const k of MKLS.keys()) if (/^sb-|^mkClient$|^mkHideFarms$|^perms$|^profile$|^myName$/.test(k)) keep[k] = MKLS.getItem(k);
+          MKLS.clear(); for (const k in keep) MKLS.setItem(k, keep[k]);
           location.hash = ""; location.reload();
         });
         list.appendChild(box);
@@ -246,9 +246,9 @@
         sel.style.cssText = "margin-top:4px;padding:4px 8px;font-size:13px;width:auto;border-radius:8px";
         sel.addEventListener("change", () => {
           // otro cliente: se borra lo guardado en el celular (era del cliente anterior) y se recarga
-          const keep = {}; for (const k of Object.keys(localStorage)) if (/^sb-/.test(k)) keep[k] = localStorage.getItem(k);
-          localStorage.clear(); for (const k in keep) localStorage.setItem(k, keep[k]);
-          localStorage.setItem("mkClient", sel.value); location.hash = ""; location.reload();
+          const keep = {}; for (const k of MKLS.keys()) if (/^sb-/.test(k)) keep[k] = MKLS.getItem(k);
+          MKLS.clear(); for (const k in keep) MKLS.setItem(k, keep[k]);
+          MKLS.setItem("mkClient", sel.value); location.hash = ""; location.reload();
         });
         hdr.appendChild(sel);
       }

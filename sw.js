@@ -1,6 +1,6 @@
 // Guarda la "cÃƒÆ’Ã‚Â¡scara" de la app para que abra rÃƒÆ’Ã‚Â¡pido.
 // Los datos de Supabase nunca se guardan aquÃƒÆ’Ã‚Â­: siempre se piden en vivo.
-const CACHE = "mykau-clientes-v221-202612101426";
+const CACHE = "mykau-clientes-v222-202612111137";
 const SHELL = ["./", "index.html", "config.js", "clientes.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "logo.png",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"];
 
@@ -8,7 +8,9 @@ self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+  // solo las cachés viejas de ESTA app: Mykau y Mykau Clientes están en la misma dirección (github.io) y se borraban entre ellas
+  const mine = CACHE.replace(/\d[\s\S]*$/, "");   // "mykau-v" · "mykau-clientes-v"
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k.startsWith(mine)).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", e => {

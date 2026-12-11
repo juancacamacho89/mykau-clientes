@@ -1,6 +1,36 @@
 <!doctype html>
 <html lang="es">
 <head>
+<script>/* Mykau Clientes · memoria propia en el celular (prefijo mkc:), separada de la Mykau de El Recodo / La Isla */
+(function(){
+  var P = "mkc:", L = null; try{ L = window.localStorage; }catch(e){}
+  var M = {
+    getItem: function(k){ try{ return L.getItem(P + k); }catch(e){ return null; } },
+    setItem: function(k, v){ L.setItem(P + k, String(v)); },
+    removeItem: function(k){ try{ L.removeItem(P + k); }catch(e){} },
+    keys: function(){ var o = []; try{ for (var i = 0; i < L.length; i++){ var k = L.key(i); if (k && k.indexOf(P) === 0) o.push(k.slice(P.length)); } }catch(e){} return o; },
+    key: function(i){ var ks = M.keys(); return i < ks.length ? ks[i] : null; },
+    clear: function(){ M.keys().forEach(function(k){ M.removeItem(k); }); }
+  };
+  Object.defineProperty(M, "length", { get: function(){ return M.keys().length; } });
+  // una sola vez: traer lo que Clientes había guardado sin prefijo (cliente escogido, fincas escondidas, datos por finca
+  // de clientes 101+, y de los pendientes sin señal solo los registros de fincas de clientes). Lo de Mykau no se toca.
+  try{
+    if (L && !L.getItem(P + "__ns")){
+      var farmOf = function(x){ if (!x || typeof x !== "object") return null;
+        var f = x.farm != null ? x.farm : x.farm_id != null ? x.farm_id : (x.t && x.t.farm_id) || (x.rows && x.rows[0] && x.rows[0].farm_id);
+        return f == null ? null : +f; };
+      for (var i = 0; i < L.length; i++){
+        var k = L.key(i); if (!k || k.indexOf(P) === 0 || /^sb-/.test(k)) continue;
+        var v = L.getItem(k);
+        if (k === "mkClient" || k === "mkHideFarms" || /:(1\d\d)$/.test(k)) L.setItem(P + k, v);
+        else if (/Outbox$/.test(k)){ try{ var a = JSON.parse(v); if (Array.isArray(a)){ var b = a.filter(function(x){ var f = farmOf(x); return f != null && f >= 100; }); if (b.length) L.setItem(P + k, JSON.stringify(b)); } }catch(e){} }
+      }
+      L.setItem(P + "__ns", "1");
+    }
+  }catch(e){}
+  window.MKLS = M;
+})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mykau Clientes</title>
@@ -10,8 +40,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612101426"></script>
-<script src="clientes.js?v=202612101426"></script>
+<script src="config.js?v=202612111137"></script>
+<script src="clientes.js?v=202612111137"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -765,12 +795,12 @@ function idRank(id, q){
   return a.includes(b) ? 3 : -1;
 }
 // teclado de los campos de número: 123 o ABC (se recuerda en el celular)
-const kbMode = () => window.MKC && localStorage.getItem("kbAbc")==="1" ? "text" : "numeric";
+const kbMode = () => window.MKC && MKLS.getItem("kbAbc")==="1" ? "text" : "numeric";
 const kbBtn = id => !window.MKC ? "" : `<button type="button" class="kbabc" data-kbfor="${id}">${kbMode()==="text" ? "123" : "ABC"}</button>`;
 document.addEventListener("mousedown", e=>{ if (e.target.closest("[data-kbfor]")) e.preventDefault(); });
 document.addEventListener("click", e=>{
   const b = e.target.closest("[data-kbfor]"); if (!b) return; e.preventDefault();
-  const abc = kbMode()!=="text"; localStorage.setItem("kbAbc", abc ? "1" : "0");
+  const abc = kbMode()!=="text"; MKLS.setItem("kbAbc", abc ? "1" : "0");
   document.querySelectorAll("[data-kbfor]").forEach(x=>x.textContent = abc ? "123" : "ABC");
   const el = document.getElementById(b.dataset.kbfor); if (!el) return;
   el.inputMode = abc ? "text" : "numeric"; el.blur(); setTimeout(()=>{ el.focus(); const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(_){ } }, 40);
@@ -920,15 +950,18 @@ const drugsOf = e => (e.treatments||[]).map(t=>t.drugs?.name).filter(Boolean);
 const STORE_CACHE = /^(ckData|ckLists|dmCows|dmPads|hsList|psField|psList|psLots|rcData|tnCows|mkLot|lsData|gnData|trData|hsCat|nextCalf|ivData)(:|$)/;
 function storeFree(){
   try{
-    const keys = Object.keys(localStorage), old = Date.now() - 10*864e5;
-    keys.filter(k=>STORE_CACHE.test(k)).forEach(k=>localStorage.removeItem(k));
-    keys.filter(k=>k.startsWith("mk:")).forEach(k=>{ try{ const d = JSON.parse(localStorage.getItem(k));
-      if (d && !d.dirty && (d.updated || d.created || 0) < old) localStorage.removeItem(k); }catch(e){} });
+    const keys = MKLS.keys(), old = Date.now() - 10*864e5;
+    keys.filter(k=>STORE_CACHE.test(k)).forEach(k=>MKLS.removeItem(k));
+    keys.filter(k=>k.startsWith("mk:")).forEach(k=>{ try{ const d = JSON.parse(MKLS.getItem(k));
+      if (d && !d.dirty && (d.updated || d.created || 0) < old) MKLS.removeItem(k); }catch(e){} });
   }catch(e){}
 }
-const store = { get:k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } },
-                set:(k,v)=>{ try{ localStorage.setItem(k,v); return true; }catch(e){}
-                             storeFree(); try{ localStorage.setItem(k,v); return true; }catch(e){ return false; } } };
+// 11/12/2026 (Juan: "me aparece La Esperanza en Mykau"): Mykau Clientes está en la misma dirección y guardaba aquí su lista
+// de fincas (mkFarms). Si la lista trae fincas de clientes (101 en adelante) se borra y Mykau la vuelve a pedir.
+try{ if (!window.MKC && JSON.parse(MKLS.getItem("mkFarms") || "[]").some(f=>+f.id >= 100)) MKLS.removeItem("mkFarms"); }catch(e){}
+const store = { get:k=>{ try{ return MKLS.getItem(k); }catch(e){ return null; } },
+                set:(k,v)=>{ try{ MKLS.setItem(k,v); return true; }catch(e){}
+                             storeFree(); try{ MKLS.setItem(k,v); return true; }catch(e){ return false; } } };
 
 function age(birth){
   if (!birth) return "—";
@@ -1808,7 +1841,7 @@ const openCow = id => { location.hash = "vaca/"+encodeURIComponent(id); window.s
     $("homeEdit").textContent = on ? "Listo" : "Organizar íconos"; $("homeReset").classList.toggle("hidden", !on);
     if (!on) save();
   });
-  $("homeReset").addEventListener("click", ()=>{ try{ localStorage.removeItem("homeOrder"); }catch(e){} applyHomeOrder(); });
+  $("homeReset").addEventListener("click", ()=>{ try{ MKLS.removeItem("homeOrder"); }catch(e){} applyHomeOrder(); });
   box.addEventListener("click", e=>{ if (editing() && e.target.closest(".appicon")) e.preventDefault(); }, true);
   box.addEventListener("pointerdown", e=>{
     const a = e.target.closest(".appicon"); if (!editing() || !a) return;
@@ -6530,7 +6563,7 @@ $("rcBody").addEventListener("click", async e=>{
   if (q("data-rcs")){ const k = q("data-rcs"); s.sort = s.sort.k===k ? { k, dir:-s.sort.dir } : { k, dir:["id","dps"].includes(k) ? 1 : -1 }; return renderRacion(); }
   if (t.id==="rcClear"){ s.chg = "all"; s.prevF = ""; s.rng = {}; return renderRacion(); }
   if (t.id==="rcReload"){ await rcLoad(); return renderRacion(); }
-  if (t.id==="rcUndo"){ if (!confirm("¿Quitar los cambios a mano?")) return; s.edit = {}; try{ localStorage.removeItem(rcEditKey()); }catch(x){} return renderRacion(); }
+  if (t.id==="rcUndo"){ if (!confirm("¿Quitar los cambios a mano?")) return; s.edit = {}; try{ MKLS.removeItem(rcEditKey()); }catch(x){} return renderRacion(); }
   if (q("data-cow")){ e.preventDefault(); return openCow(q("data-cow")); }
   const putKg = (id, kg) => { s.edit[id] = rcPar(kg); };
   if (q("data-rcpm")){ const tr = t.closest("[data-rcid]"); putKg(tr.dataset.rcid, +tr.dataset.fin + +q("data-rcpm")); jset(rcEditKey(), s.edit); return renderRacion(); }
@@ -6552,7 +6585,7 @@ $("rcBody").addEventListener("click", async e=>{
     let err = null; for (let i = 0; i < rows.length; i += 500){ ({ error:err } = await sb.from("cow_concentrate").upsert(rows.slice(i, i + 500), { onConflict:"cow_id,rec_date" })); if (err) break; }
     t.disabled = false;
     if (err) return toast(/row-level|permission/i.test(err.message) ? "Sin permiso (¿falta correr SQL/ajuste_y_racion.sql?)" : "No se pudo guardar: " + err.message);
-    toast(`Ración de ${rows.length} vacas guardada ✓`); try{ localStorage.removeItem(rcEditKey()); }catch(x){}
+    toast(`Ración de ${rows.length} vacas guardada ✓`); try{ MKLS.removeItem(rcEditKey()); }catch(x){}
     s.edit = {}; s.sel = new Set(); s.mode = "vig"; s.asOf = ""; s.chg = "all"; s.prevF = ""; await rcLoad(); renderRacion();
     await rcPdf(false);   // PDF con la ración que se acaba de guardar
   }
@@ -6832,7 +6865,7 @@ async function flushConsumo(loud){
     const gone = (had || []).filter(x=>!want[`${x.grp}|${x.supply_code}`]).map(x=>x.id);
     if (!error && gone.length) ({ error } = await sb.from("lot_feed").delete().in("id", gone));
     if (error){ left.push(key); console.warn("consumos", error.message); if (loud) toast(/row-level|policy|permission/i.test(error.message) ? "No tienes permiso para registrar consumos en esta finca" : "Concentrado: no se pudo subir, queda en el celular"); continue; }
-    try{ localStorage.removeItem(key); }catch(e){} sent++; done.add(c.farm);
+    try{ MKLS.removeItem(key); }catch(e){} sent++; done.add(c.farm);
   }
   jset("cnOutbox", left); cnFlushing = false;
   if (sent){ if (loud) toast("Concentrado de los lotes guardado ✓");
@@ -6943,7 +6976,7 @@ async function flushRonda(){
     if (!error && temps.length) ({ error } = await sb.from("tank_temp").upsert(temps, { onConflict:"farm_id,report_date,tank" }));
     if (!error && r.removed?.length) ({ error } = await sb.from("lot_report").delete().eq("farm_id", r.farm).eq("report_date", r.date).in("grp", r.removed));
     if (error){ left.push(key); console.warn("reporte", error.message); continue; }
-    try{ localStorage.removeItem(key); }catch(e){} sent++;
+    try{ MKLS.removeItem(key); }catch(e){} sent++;
   }
   jset("rnOutbox", left); rnFlushing = false; updRondaNet();
   if (sent) toast("Reporte de ganadería guardado ✓");
@@ -7904,7 +7937,7 @@ $("gnBody").addEventListener("click", async e=>{
   if (q("data-gns")!=null){ const k = q("data-gns"); s.sort = s.sort.k===k ? { k, dir:-s.sort.dir } : { k, dir:1 }; return renderGen(); }
   if (t.closest("#gnColsBtn")){ s.showCols = !s.showCols; return renderGen(); }
   if (t.id==="gnColsAll"){ jset("gnCols", GN_COLS.map(x=>x[0])); return renderGen(); }
-  if (t.id==="gnColsDef"){ try{ localStorage.removeItem("gnCols"); }catch(x){} return renderGen(); }
+  if (t.id==="gnColsDef"){ try{ MKLS.removeItem("gnCols"); }catch(x){} return renderGen(); }
   if (q("data-gncls")!=null){ s.cls = q("data-gncls"); return renderGen(); }
   if (q("data-gnrk")!=null){ const v = q("data-gnrk"); if (v && v!==s.rk.mode) s.rk = { mode:v, pct: v==="inf" ? 25 : 10 }; else s.rk = { ...s.rk, mode:v }; return renderGen(); }
   if (q("data-gnmark")!=null){ const on = q("data-gnmark")==="1"; gnFilter().forEach(r=>on ? s.sel.add(r.c.id) : s.sel.delete(r.c.id));
@@ -12309,9 +12342,9 @@ async function flushMilk(){
 
 // planillas de las últimas 2 semanas en este celular (para completar el otro ordeño o corregir)
 function renderDrafts(){
-  const keys = []; try{ for (let i=0; i<localStorage.length; i++){ const k = localStorage.key(i); if (k.startsWith("mk:")) keys.push(k); } }catch(e){}
+  const keys = []; try{ for (let i=0; i<MKLS.length; i++){ const k = MKLS.key(i); if (k.startsWith("mk:")) keys.push(k); } }catch(e){}
   const ob = jget("mkOutbox", []), old = Date.now() - 14*864e5;
-  const ds = keys.map(k=>({ k, ...jget(k, {}) })).filter(d=>{ if ((d.updated||d.created||0) < old && !ob.includes(d.k)) { try{ localStorage.removeItem(d.k); }catch(e){} return false; } return true; })
+  const ds = keys.map(k=>({ k, ...jget(k, {}) })).filter(d=>{ if ((d.updated||d.created||0) < old && !ob.includes(d.k)) { try{ MKLS.removeItem(d.k); }catch(e){} return false; } return true; })
     .sort((a,b)=>(b.date+b.pen).localeCompare(a.date+a.pen));
   $("mkDrafts").innerHTML = ds.length ? `<div class="card"><b>Planillas en este celular</b>
     ${ds.map(d=>{ const n = s => Object.keys(d[s]||{}).length;
@@ -12327,7 +12360,7 @@ $("mkDrafts").addEventListener("click", e=>{
   if (x){ const k = x.dataset.mkdel, d = jget(k, {}), ob = jget("mkOutbox", []);
     const msg = ob.includes(k) || d.dirty ? "Esta planilla tiene datos SIN SUBIR. Si la borras se pierden." : "Se borra solo de este celular (lo subido queda en Mykau).";
     if (!confirm(`¿Borrar la planilla ${d.herd||""} · ${d.pen||""} del ${fmt(d.date)}?\n${msg}`)) return;
-    try{ localStorage.removeItem(k); }catch(e){} jset("mkOutbox", ob.filter(y=>y!==k)); updNet(); renderDrafts(); return; }
+    try{ MKLS.removeItem(k); }catch(e){} jset("mkOutbox", ob.filter(y=>y!==k)); updNet(); renderDrafts(); return; }
   const b = e.target.closest("[data-mk]"); if (!b) return;
   // al reabrir también trae lo que otra persona subió ese día (sin tocar lo que tiene este celular)
   (async()=>{ const d = jget(b.dataset.mk, null);
@@ -12495,7 +12528,7 @@ $("dmForm").addEventListener("click", async e=>{
   if (e.target.id==="dmDel" || e.target.id==="dmMove"){
     const r = dmCur, err = m => $("dmErr").textContent = m;
     if (!navigator.onLine) return err("Necesitas señal.");
-    const drop = () => { try{ localStorage.removeItem(r.key); }catch(x){} jset("dmOutbox", jget("dmOutbox", []).filter(k=>k!==r.key)); updDailyNet(); };
+    const drop = () => { try{ MKLS.removeItem(r.key); }catch(x){} jset("dmOutbox", jget("dmOutbox", []).filter(k=>k!==r.key)); updDailyNet(); };
     if (e.target.id==="dmDel"){
       if (!confirm(`¿Borrar la leche diaria de ${r.pen} del ${fmt(r.rec_date)}?`)) return;
       const { data, error } = await sb.from("daily_milk").delete().eq("id", r.saved.id).select("id");
@@ -12543,7 +12576,7 @@ async function flushDaily(){
       if (am_staff_l!=null || pm_staff_l!=null) r2.staff_l = (+am_staff_l || 0) + (+pm_staff_l || 0);
       ({ error } = await sb.from("daily_milk").upsert(r2, { onConflict:"farm_id,pen,rec_date" })); }
     if (error){ left.push(key); console.warn("leche diaria", key, error.message); continue; }
-    try{ localStorage.removeItem(key); }catch(e){} sent++;
+    try{ MKLS.removeItem(key); }catch(e){} sent++;
   }
   jset("dmOutbox", left); dmFlushing = false; updDailyNet();
   if (sent) toast(`Leche diaria guardada ✓`);
