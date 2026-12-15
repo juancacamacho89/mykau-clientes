@@ -54,6 +54,7 @@
     client: MKLS.getItem("mkClient") || "",   // código del cliente activo
     clients: [],                                       // clientes a los que entra este usuario
     farmClient: {},                                    // finca → cliente
+    clientName: {},                                    // cliente → nombre (clients.name)
     ok: k => !DENY.has(k) && (ALLOW.has(k) || /^vacas_/.test(k)) && (!EXPLICIT.has(k) || mkcExplicit(k)) && (isBoss() || !modOff(k)),
   };
 
@@ -69,13 +70,14 @@
       .then(rows => {
         MKC.farmClient = Object.fromEntries((rows || []).map(f => [f.id, f.client]));
         MKC.farmName = Object.fromEntries((rows || []).map(f => [f.id, f.name]));
-        realFetch(window.APP_CONFIG.SUPABASE_URL + "/rest/v1/clients?select=code,modules", { headers: h }).then(r => r.ok ? r.json() : [])
-          .then(cl => { modsOf = Object.fromEntries((cl || []).map(x => [x.code, x.modules || {}])); try { if (typeof renderHome === "function" && !document.getElementById("tabInicio")?.classList.contains("hidden")) renderHome(); } catch (e) {} })
+        realFetch(window.APP_CONFIG.SUPABASE_URL + "/rest/v1/clients?select=code,name,modules", { headers: h }).then(r => r.ok ? r.json() : [])
+          .then(cl => { modsOf = Object.fromEntries((cl || []).map(x => [x.code, x.modules || {}]));
+            MKC.clientName = Object.fromEntries((cl || []).map(x => [x.code, x.name || x.code])); drawPicker(); drawClientBox(); try { if (typeof renderHome === "function" && !document.getElementById("tabInicio")?.classList.contains("hidden")) renderHome(); } catch (e) {} })
           .catch(() => {});
         MKC.clients = [...new Set((rows || []).map(f => f.client).filter(Boolean))].sort();
         if (!MKC.clients.includes(MKC.client)) MKC.client = MKC.clients[0] || "";
         MKLS.setItem("mkClient", MKC.client);
-        drawPicker(); drawFarmBox();
+        drawPicker(); drawFarmBox(); drawClientBox();
         return MKC;
       })
       .catch(() => { mapPromise = null; return MKC; });
@@ -181,7 +183,10 @@
       else out.append(k, v);
     }
     // solo lo del cliente activo (para Juan, que entra a fincas de varios clientes)
-    if (!rpc && (MKC.clients.length > 1 || farmsHidden())) {
+    // ☰ Usuarios y permisos pide las fincas con select=id,name,client: ahí van TODAS (de todos los clientes), con el
+    // cliente al lado del nombre, para que no se crucen al dar permisos (Juan 14/12/2026)
+    const allFarms = table === "farms" && !rpc && sp.get("select") === "id,name,client";
+    if (!rpc && !allFarms && (MKC.clients.length > 1 || farmsHidden())) {
       const ids = myFarmIds();
       if (table === "farms") out.append("id", `in.(${ids.join(",")})`);
       else if (FARM_TABLES.includes(table) && method === "GET") out.append("farm_id", `in.(${ids.join(",")})`);
@@ -198,14 +203,45 @@
     if (!/json/i.test(ct) || res.status === 204) return res;
     const txt = await res.text();
     let fixed = txt;
-    try { fixed = JSON.stringify(fixResp(JSON.parse(txt), ID_TABLES.includes(table) && !rpc)); } catch (e) { /* se deja igual */ }
+    try {
+      let j = fixResp(JSON.parse(txt), ID_TABLES.includes(table) && !rpc);
+      if (allFarms && Array.isArray(j) && MKC.clients.length > 1)
+        j = j.map(f => ({ ...f, name: `${f.name} · ${MKC.clientName[f.client] || f.client || "sin cliente"}` }))
+             .sort((a, b) => String(a.client).localeCompare(String(b.client)) || a.id - b.id);
+      fixed = JSON.stringify(j);
+    } catch (e) { /* se deja igual */ }
     const h2 = new Headers(res.headers); h2.delete("Content-Length"); h2.delete("Content-Encoding");
     return new Response(fixed, { status: res.status, statusText: res.statusText, headers: h2 });
   };
 
   // ☰ menú → "🏡 Fincas que veo": prender / apagar las fincas que esta persona ve en este celular (si tiene 2 o más del cliente)
-  MKC.menuNeeded = () => clientFarms().length > 1;
+  MKC.menuNeeded = () => clientFarms().length > 1 || MKC.clients.length > 1;
+  // cambia de cliente: se borra lo guardado en el celular (era del cliente anterior) y se recarga
+  function switchClient(code) {
+    const keep = {}; for (const k of MKLS.keys()) if (/^sb-/.test(k)) keep[k] = MKLS.getItem(k);
+    MKLS.clear(); for (const k in keep) MKLS.setItem(k, keep[k]);
+    MKLS.setItem("mkClient", code); location.hash = ""; location.reload();
+  }
+  const clientLabel = c => (MKC.clientName[c] || c).replace(/[<>&]/g, "");
+  // ☰ menú → "🗂️ Cliente": para quien entra a fincas de 2 o más clientes (Juan, Cristhian). Juan 14/12/2026
+  function drawClientBox() {
+    const put = () => {
+      const list = document.querySelector("#drawer .dw-list"); if (!list) return;
+      let box = document.getElementById("mkcClientBox");
+      if (MKC.clients.length < 2) { box?.remove(); return; }
+      if (!box) {
+        box = document.createElement("div"); box.id = "mkcClientBox"; box.style.cssText = "padding:10px 14px;border-bottom:1px solid var(--line)";
+        box.addEventListener("change", e => { const t = e.target.closest("[data-mkcclient]"); if (t && t.value !== MKC.client) switchClient(t.value); });
+        list.prepend(box);
+      }
+      box.innerHTML = `<b>🗂️ Cliente</b><div class="sub" style="margin:2px 0 6px">Solo ves las fincas y vacas del cliente que escojas.</div>`
+        + MKC.clients.map(c => `<label style="display:flex;gap:10px;align-items:center;padding:6px 0;color:var(--ink)"><input type="radio" name="mkcClient" data-mkcclient value="${c}" ${c === MKC.client ? "checked" : ""} style="width:22px;height:22px">${clientLabel(c)}</label>`).join("");
+      try { document.getElementById("menuBtn")?.classList.remove("hidden"); } catch (e) {}
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", put); else put();
+  }
   MKC.drawFarmBox = () => drawFarmBox();
+  MKC.drawClientBox = () => drawClientBox();
   function drawFarmBox() {
     const put = () => {
       const list = document.querySelector("#drawer .dw-list"); if (!list) return;
@@ -244,15 +280,10 @@
       if (!sel) {
         sel = document.createElement("select"); sel.id = "mkcSel";
         sel.style.cssText = "margin-top:4px;padding:4px 8px;font-size:13px;width:auto;border-radius:8px";
-        sel.addEventListener("change", () => {
-          // otro cliente: se borra lo guardado en el celular (era del cliente anterior) y se recarga
-          const keep = {}; for (const k of MKLS.keys()) if (/^sb-/.test(k)) keep[k] = MKLS.getItem(k);
-          MKLS.clear(); for (const k in keep) MKLS.setItem(k, keep[k]);
-          MKLS.setItem("mkClient", sel.value); location.hash = ""; location.reload();
-        });
+        sel.addEventListener("change", () => switchClient(sel.value));
         hdr.appendChild(sel);
       }
-      sel.innerHTML = MKC.clients.map(c => `<option value="${c}" ${c === MKC.client ? "selected" : ""}>Cliente: ${c}</option>`).join("");
+      sel.innerHTML = MKC.clients.map(c => `<option value="${c}" ${c === MKC.client ? "selected" : ""}>Cliente: ${clientLabel(c)}</option>`).join("");
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", put); else put();
   }
