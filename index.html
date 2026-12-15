@@ -40,8 +40,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612142040"></script>
-<script src="clientes.js?v=202612142040"></script>
+<script src="config.js?v=202612142115"></script>
+<script src="clientes.js?v=202612142115"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -1099,8 +1099,10 @@ const photoBoss = () => isMain() || ["Gerente", "Gerente finca"].includes(myProf
 // ven el sexo del feto (Cargada Hembra/Macho en DPR, DP5, DPSEC): Admin Principal y los perfiles de gerentes
 // (Gerente, Gerencia PPAL, Gerente finca · Juan 25/11/2026). Desde el 27/11/2026 también lo escogen en el chequeo; Admin finca no.
 const seeSex = () => isMain() || /^Geren/i.test(myProfile || "");
+// VER el sexo: en Mykau Clientes también el Admin finca (Juan 14/12/2026). Escogerlo en el chequeo sigue con seeSex().
+const viewSex = () => seeSex() || (!!window.MKC && /^Admin finca/i.test(myProfile || ""));
 // "Cargada Hembra/Macho" → "Cargada" para los demás perfiles
-const noSex = r => r == null || seeSex() ? r : String(r).replace(/^(cargad[ao])\s+(hembra|macho)\b/i, "$1");
+const noSex = r => r == null || viewSex() ? r : String(r).replace(/^(cargad[ao])\s+(hembra|macho)\b/i, "$1");
 async function loadRole(){
   if (!navigator.onLine) return;
   const email = (await sb.auth.getUser().catch(()=>({data:{}}))).data?.user?.email?.toLowerCase();
