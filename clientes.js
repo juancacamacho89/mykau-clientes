@@ -72,12 +72,12 @@
         MKC.farmName = Object.fromEntries((rows || []).map(f => [f.id, f.name]));
         realFetch(window.APP_CONFIG.SUPABASE_URL + "/rest/v1/clients?select=code,name,modules", { headers: h }).then(r => r.ok ? r.json() : [])
           .then(cl => { modsOf = Object.fromEntries((cl || []).map(x => [x.code, x.modules || {}]));
-            MKC.clientName = Object.fromEntries((cl || []).map(x => [x.code, x.name || x.code])); drawPicker(); drawClientBox(); try { if (typeof renderHome === "function" && !document.getElementById("tabInicio")?.classList.contains("hidden")) renderHome(); } catch (e) {} })
+            MKC.clientName = Object.fromEntries((cl || []).map(x => [x.code, x.name || x.code])); drawPicker(); try { if (typeof renderHome === "function" && !document.getElementById("tabInicio")?.classList.contains("hidden")) renderHome(); } catch (e) {} })
           .catch(() => {});
         MKC.clients = [...new Set((rows || []).map(f => f.client).filter(Boolean))].sort();
         if (!MKC.clients.includes(MKC.client)) MKC.client = MKC.clients[0] || "";
         MKLS.setItem("mkClient", MKC.client);
-        drawPicker(); drawFarmBox(); drawClientBox();
+        drawPicker(); drawFarmBox();
         return MKC;
       })
       .catch(() => { mapPromise = null; return MKC; });
@@ -215,7 +215,7 @@
   };
 
   // ☰ menú → "🏡 Fincas que veo": prender / apagar las fincas que esta persona ve en este celular (si tiene 2 o más del cliente)
-  MKC.menuNeeded = () => clientFarms().length > 1 || MKC.clients.length > 1;
+  MKC.menuNeeded = () => clientFarms().length > 1;
   // cambia de cliente: se borra lo guardado en el celular (era del cliente anterior) y se recarga
   function switchClient(code) {
     const keep = {}; for (const k of MKLS.keys()) if (/^sb-/.test(k)) keep[k] = MKLS.getItem(k);
@@ -223,25 +223,7 @@
     MKLS.setItem("mkClient", code); location.hash = ""; location.reload();
   }
   const clientLabel = c => (MKC.clientName[c] || c).replace(/[<>&]/g, "");
-  // ☰ menú → "🗂️ Cliente": para quien entra a fincas de 2 o más clientes (Juan, Cristhian). Juan 14/12/2026
-  function drawClientBox() {
-    const put = () => {
-      const list = document.querySelector("#drawer .dw-list"); if (!list) return;
-      let box = document.getElementById("mkcClientBox");
-      if (MKC.clients.length < 2) { box?.remove(); return; }
-      if (!box) {
-        box = document.createElement("div"); box.id = "mkcClientBox"; box.style.cssText = "padding:10px 14px;border-bottom:1px solid var(--line)";
-        box.addEventListener("change", e => { const t = e.target.closest("[data-mkcclient]"); if (t && t.value !== MKC.client) switchClient(t.value); });
-        list.prepend(box);
-      }
-      box.innerHTML = `<b>🗂️ Cliente</b><div class="sub" style="margin:2px 0 6px">Solo ves las fincas y vacas del cliente que escojas.</div>`
-        + MKC.clients.map(c => `<label style="display:flex;gap:10px;align-items:center;padding:6px 0;color:var(--ink)"><input type="radio" name="mkcClient" data-mkcclient value="${c}" ${c === MKC.client ? "checked" : ""} style="width:22px;height:22px">${clientLabel(c)}</label>`).join("");
-      try { document.getElementById("menuBtn")?.classList.remove("hidden"); } catch (e) {}
-    };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", put); else put();
-  }
   MKC.drawFarmBox = () => drawFarmBox();
-  MKC.drawClientBox = () => drawClientBox();
   function drawFarmBox() {
     const put = () => {
       const list = document.querySelector("#drawer .dw-list"); if (!list) return;
