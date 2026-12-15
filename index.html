@@ -40,8 +40,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612142115"></script>
-<script src="clientes.js?v=202612142115"></script>
+<script src="config.js?v=202612142147"></script>
+<script src="clientes.js?v=202612142147"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -4790,6 +4790,8 @@ function evCompute(d){
   d.ev.forEach(e=>(byCow[e.cow_id] ||= []).push(e));
   const pos = e => (e.event_type==="ultrasound" && e.result==="Positivo") || (e.event_type==="preg_check" && /^(cargada|confirmada|positivo)/i.test(e.result || ""));
   const neg = e => /^(negativo|vac)/i.test(e.result || "");
+  // DPR positivo: categoría DPR, o un diagnóstico con sexo (los de Interherd viejos vienen sin categoría)
+  const isDpr = e => pos(e) && (/^DPR/i.test(e.category || "") || /hembra|macho/i.test(e.result || ""));
   const svc = [];
   Object.values(byCow).forEach(xs=>{
     xs.sort((a, b)=>a.event_date.localeCompare(b.event_date) || (a.event_type==="service") - (b.event_type==="service") || a.id - b.id);
@@ -4804,7 +4806,13 @@ function evCompute(d){
         if (pos(n)){ res = "si"; break; }
         if (neg(n)){ res = "no"; break; }
       }
-      if (res!=="dup") svc.push({ ...e, res, type:evType(e.category) });
+      // DPR de este servicio (el primero antes del siguiente servicio o parto): sexado Hembra / Macho o sin sexar
+      let dpr = null;
+      for (const n of xs.slice(i + 1)){
+        if (n.event_type==="service" || n.event_type==="calving") break;
+        if (n.event_type==="preg_check" && isDpr(n)){ dpr = /hembra/i.test(n.result || "") ? "H" : /macho/i.test(n.result || "") ? "M" : ""; break; }
+      }
+      if (res!=="dup") svc.push({ ...e, res, dpr, type:evType(e.category) });
     });
   });
   const calv = d.ev.filter(e=>e.event_type==="calving" && e.event_date >= s.from && e.event_date <= s.to);
@@ -4835,6 +4843,20 @@ function evRender(){
     else if (/^H/i.test(e.category || "")) o.h++; else if (/^M/i.test(e.category || "")) o.m++; else if (/abort/i.test(e.category || "")) o.ab++; });
   const sxRows = Object.values(sx).filter(o=>o.h + o.m).sort((a, b)=>(b.h + b.m) - (a.h + a.m)), sxT = sxRows.reduce((a, o)=>({ h:a.h + o.h, m:a.m + o.m }), { h:0, m:0 });
   const hcol = (v, sexed) => v==null ? "--line" : sexed ? (v >= 85 ? "--s0" : v >= 70 ? "--s2" : "--s4") : "--c3";
+  // estimado de hembras / machos por toro con el sexado del DPR (Juan 14/12/2026): % sobre los DPR sexados
+  const dx = {};
+  svc.filter(x=>x.dpr!=null).forEach(x=>{ const o = dx[x.bull || "—"] ||= { id:x.bull || "—", n:0, h:0, m:0 };
+    o.n++; if (x.dpr==="H") o.h++; else if (x.dpr==="M") o.m++; });
+  const dxRows = Object.values(dx).sort((a, b)=>b.n - a.n || (b.h + b.m) - (a.h + a.m)),
+        dxT = dxRows.reduce((a, o)=>({ n:a.n + o.n, h:a.h + o.h, m:a.m + o.m }), { n:0, h:0, m:0 });
+  const dxRow = (o, label) => { const k = o.h + o.m, vh = pc(o.h, k), vm = pc(o.m, k);
+    return `<tr${label ? ` style="font-weight:800"` : ""}><td>${label || bName(o.id)}</td><td style="text-align:right">${o.n}</td><td style="text-align:right">${k}</td>
+      <td style="text-align:right">${o.h}</td><td style="text-align:right">${o.m}</td><td>${bar(vh, label ? "--c3" : hcol(vh, bull(o.id)?.sexed))}</td><td>${bar(vm, "--c2")}</td></tr>`; };
+  const dxCard = !viewSex() ? "" : `<div class="card"><b>♀♂ Sexado en el DPR por toro (estimado)</b>
+      <div class="sub">Servicios del ${fmt(s.from)} al ${fmt(s.to)} que llegaron a DPR. Los % son sobre los DPR sexados (los sin sexar no cuentan).</div>
+      ${dxRows.length ? `<div style="overflow-x:auto"><table class="ivt" style="font-size:13px;margin-top:6px;width:100%"><tr><th>Toro</th><th style="text-align:right">DPR</th><th style="text-align:right">Sexados</th><th style="text-align:right">♀</th><th style="text-align:right">♂</th><th style="text-align:right">% hembras</th><th style="text-align:right">% machos</th></tr>
+        ${dxRows.map(o=>dxRow(o)).join("")}${dxRow(dxT, "Total")}</table></div>`
+        : `<div class="empty">Ningún servicio de esas fechas tiene DPR</div>`}</div>`;
   $("evBody").innerHTML = `
     <div class="card"><b>👨‍🌾 Inseminadores · tasa de concepción</b>
       <div class="sub">Servicios del ${fmt(s.from)} al ${fmt(s.to)}${s.type ? " · " + EV_TYPES.find(t=>t[0]===s.type)[1] : ""}. Concepción = preñadas ÷ diagnosticadas.</div>
@@ -4849,7 +4871,7 @@ function evRender(){
       ${sxRows.length ? `<div style="overflow-x:auto"><table class="ivt" style="font-size:13px;margin-top:6px;width:100%"><tr><th>Toro</th><th style="text-align:right">Crías</th><th style="text-align:right">♀</th><th style="text-align:right">♂</th><th style="text-align:right">% hembras</th></tr>
         ${sxRows.map(o=>{ const v = pc(o.h, o.h + o.m); return `<tr><td>${bName(o.id)}</td><td style="text-align:right">${o.h + o.m}</td><td style="text-align:right">${o.h}</td><td style="text-align:right">${o.m}</td><td>${bar(v, hcol(v, bull(o.id)?.sexed))}</td></tr>`; }).join("")}
         <tr style="font-weight:800"><td>Total</td><td style="text-align:right">${sxT.h + sxT.m}</td><td style="text-align:right">${sxT.h}</td><td style="text-align:right">${sxT.m}</td><td>${bar(pc(sxT.h, sxT.h + sxT.m), "--c3")}</td></tr></table></div>`
-        : `<div class="empty">Sin partos en esas fechas</div>`}</div>`;
+        : `<div class="empty">Sin partos en esas fechas</div>`}</div>${dxCard}`;
 }
 
 // ═══════════════════════ PESAJE DE TERNERAS Y NOVILLAS ═══════════════
@@ -6081,7 +6103,8 @@ const trDauTxt = code => { const h = trData?.dau?.[code]; return h?.with_data ? 
 function trBullsHtml(){
   const s = trState, reg = canDo("toros_registrar"), q = s.q.trim().toUpperCase();
   const withStock = new Set(trData.stock.map(x=>x.bull_code));
-  const list = trData.bulls.filter(b=>(s.all==="all" || withStock.has(b.code))
+  // Mykau Clientes: "Activos" = los marcados activos (salen en el servicio), tengan o no pajillas (Juan 14/12/2026)
+  const list = trData.bulls.filter(b=>(s.all==="all" || (window.MKC ? b.active!==false : withStock.has(b.code)))
       && (!q || (b.code + " " + (b.name || "") + " " + (b.company || "") + " " + (b.registration || "")).toUpperCase().includes(q)))
     .sort((a,b)=>byNumTxt(a.code, b.code));
   const e = s.edit;
@@ -6099,7 +6122,7 @@ function trBullsHtml(){
       <div class="row" style="gap:8px;align-items:center"><input id="trQ" placeholder="Buscar toro, nombre o casa" value="${esc(s.q)}">
         ${reg && !e ? `<button class="btn" id="trBNew" style="width:auto;flex:none">＋ Crear</button>` : ""}</div>
       <div class="sheet" style="margin-top:8px;padding:0;background:none;max-height:none">${seg("trA", [["act","Activos"],["all","Todos"]], s.all)}</div>
-      <div class="sub" id="trCount" style="margin-top:6px">${s.all==="all" ? "Todos los toros" : "Activos: con pajillas en algún termo"}${q ? " · búsqueda" : ""} (${list.length})</div>
+      <div class="sub" id="trCount" style="margin-top:6px">${s.all==="all" ? "Todos los toros" : window.MKC ? "Activos: los que salen al registrar un servicio" : "Activos: con pajillas en algún termo"}${q ? " · búsqueda" : ""} (${list.length})</div>
       <table class="ivt" id="trList" style="margin-top:6px">${list.map(b=>`<tr ${reg ? `data-trb="${esc(b.code)}" style="cursor:pointer"` : ""}><td><b>${esc(b.code)}</b> ${esc(b.name || "")}
           <div class="sub">${[b.breed, b.sexed ? "♀ Sexado" : "Convencional", b.company, b.registration].filter(Boolean).map(esc).join(" · ")}${b.active ? "" : " · inactivo"}</div>
           ${trDauTxt(b.code) ? `<div class="sub">📈 ${trDauTxt(b.code)}</div>` : ""}</td>
@@ -9996,7 +10019,9 @@ async function loadRegOpts(farmId){
   const list = k => (fl.data||[]).filter(r=>r.kind===k).map(r=>r.value);
   // primero los toros que tienen pajillas en algún termo, luego los más usados
   const stock = (st.data||[]).filter(x=>+x.straws > 0), withStock = [...new Set(stock.map(x=>x.bull_code))].sort(byNum);
-  const codes = [...new Set([...withStock, ...top("bull").slice(0, 20)])].sort(byNum);
+  // Mykau Clientes: solo los toros ACTIVOS del cliente (Toros y semen), no los nombres que vienen de Interherd (Juan 14/12/2026)
+  const act = window.MKC ? ((await sb.from("bulls").select("code").eq("active", true)).data || []).map(b=>b.code) : null;
+  const codes = act ? act.sort(byNum) : [...new Set([...withStock, ...top("bull").slice(0, 20)])].sort(byNum);
   const { data:bn } = codes.length ? await sb.from("bulls").select("code,name").in("code", codes) : { data:[] };
   const names = Object.fromEntries((bn||[]).map(b=>[b.code, b.name]));
   // inseminadores activos (salen de una vez) y de reemplazo (inactivos: salen aparte, p. ej. JEFERSON en La Isla)
@@ -10267,8 +10292,16 @@ async function openReg(type, ev){
 ¿Inseminar con el ${row.bull} de todas formas?`)) return;
       if (!row.operator) return err("Falta el inseminador.");
       if (!o.bulls.some(b=>b.code===row.bull)){
-        const { data:ex } = await sb.from("bulls").select("code").eq("code", row.bull).maybeSingle();
-        if (!ex) return err(`El toro ${row.bull} no existe en Interherd. Revisa el código.`);
+        const { data:ex } = await sb.from("bulls").select("code,active").eq("code", row.bull).maybeSingle();
+        if (!ex && !window.MKC) return err(`El toro ${row.bull} no existe en Interherd. Revisa el código.`);
+        // Mykau Clientes: el toro nuevo se crea de una vez (activo) y la pajilla se descuenta del termo (Juan 14/12/2026)
+        if (window.MKC && (!ex || ex.active===false)){
+          if (!confirm(ex ? `El toro ${row.bull} está inactivo.\n\n¿Marcarlo activo y guardar el servicio?` : `El toro ${row.bull} no está creado.\n\n¿Crear el toro ${row.bull} (activo) y guardar el servicio?`)) return err(`No se guardó. Revisa el código del toro ${row.bull}.`);
+          const { error:eb } = ex ? await sb.from("bulls").update({ active:true }).eq("code", row.bull)
+                                  : await sb.from("bulls").insert({ code:row.bull, name:row.bull, active:true });
+          if (eb) return err("No se pudo crear el toro: " + eb.message);
+          o.bulls.push({ code:row.bull, name:row.bull });
+        }
       }
     }
     if (preg && isSv){   // primero la muerte embrionaria (queda antes del servicio)

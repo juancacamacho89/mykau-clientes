@@ -13,7 +13,7 @@
   const ID_TABLES = ["cows", "cow_merit"];           // tablas/vistas donde "id" es el ID de la vaca (cow_merit: índice de Vida productiva)
   // tablas que se filtran por finca cuando el usuario tiene varios clientes
   const FARM_TABLES = ["user_farm_access", "farm_lists", "farm_settings", "daily_milk", "lot_feed", "cow_plans",
-    "treatments_cow", "repro_checks", "app_event_log", "cow_pen_history", "cows"];
+    "treatments_cow", "repro_checks", "app_event_log", "cow_pen_history", "cows", "semen_tanks", "semen_stock"];
   // módulos que SÍ se ven en la app de clientes (permisos de app_profiles)
   const ALLOW = new Set(["chequeo", "chequeo_tratamientos", "chequeo_resultados",
     "pesaje_registrar", "pesaje_totales", "diaria_registrar", "diaria_totales", "diaria_resumen",
@@ -192,11 +192,17 @@
       else if (FARM_TABLES.includes(table) && method === "GET") out.append("farm_id", `in.(${ids.join(",")})`);
       if (["cow_events", "cow_milk"].includes(table) && method === "GET") out.append("cow_id", `like.${pre()}*`);
     }
+    // toros: cada cliente tiene su propia lista (SQL/clientes/22_toros_por_cliente.sql · Juan 14/12/2026)
+    if (table === "bulls" && !rpc && method !== "POST") out.append("client", `eq.${pre()}`);
     url.search = out.toString();
 
     let body = init.body;
     if (typeof body === "string" && body && /json/i.test(headers.get("Content-Type") || "json")) {
-      try { body = JSON.stringify(fixBody(JSON.parse(body), table, rpc)); } catch (e) { /* no era JSON */ }
+      try {
+        let o = fixBody(JSON.parse(body), table, rpc);
+        if (table === "bulls" && !rpc && method === "POST") o = Array.isArray(o) ? o.map(x => ({ ...x, client: pre() })) : { ...o, client: pre() };
+        body = JSON.stringify(o);
+      } catch (e) { /* no era JSON */ }
     }
     const res = await realFetch(url.toString(), { ...init, headers, body });
     const ct = res.headers.get("Content-Type") || "";
