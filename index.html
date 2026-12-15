@@ -10,7 +10,7 @@
     removeItem: function(k){ try{ L.removeItem(P + k); }catch(e){} },
     keys: function(){ var o = []; try{ for (var i = 0; i < L.length; i++){ var k = L.key(i); if (k && k.indexOf(P) === 0) o.push(k.slice(P.length)); } }catch(e){} return o; },
     key: function(i){ var ks = M.keys(); return i < ks.length ? ks[i] : null; },
-    clear: function(){ M.keys().forEach(function(k){ M.removeItem(k); }); }
+    clear: function(){ M.keys().forEach(function(k){ if (k !== "__ns") M.removeItem(k); }); }   // __ns se queda: si no, al recargar volvía a copiar el cliente viejo (Juan 14/12/2026)
   };
   Object.defineProperty(M, "length", { get: function(){ return M.keys().length; } });
   // una sola vez: traer lo que Clientes había guardado sin prefijo (cliente escogido, fincas escondidas, datos por finca
@@ -23,7 +23,7 @@
       for (var i = 0; i < L.length; i++){
         var k = L.key(i); if (!k || k.indexOf(P) === 0 || /^sb-/.test(k)) continue;
         var v = L.getItem(k);
-        if (k === "mkClient" || k === "mkHideFarms" || /:(1\d\d)$/.test(k)) L.setItem(P + k, v);
+        if ((k === "mkClient" || k === "mkHideFarms" || /:(1\d\d)$/.test(k)) && L.getItem(P + k) == null) L.setItem(P + k, v);
         else if (/Outbox$/.test(k)){ try{ var a = JSON.parse(v); if (Array.isArray(a)){ var b = a.filter(function(x){ var f = farmOf(x); return f != null && f >= 100; }); if (b.length) L.setItem(P + k, JSON.stringify(b)); } }catch(e){} }
       }
       L.setItem(P + "__ns", "1");
@@ -40,8 +40,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612142034"></script>
-<script src="clientes.js?v=202612142034"></script>
+<script src="config.js?v=202612142040"></script>
+<script src="clientes.js?v=202612142040"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -715,8 +715,7 @@ details.lac td{padding:6px 8px}
       <nav>
         <div class="dw-head"><img src="logo.png" alt=""><div><b>Mykau</b><span id="dwWho"></span></div></div>
         <div class="dw-list">
-          <a class="dw-item" href="#config" data-drawer-go data-only="main"><span class="dw-ic">⚙️</span>Configuración<i>›</i></a>
-          <a class="dw-item hidden" href="#config" data-drawer-go data-only="racion"><span class="dw-ic">⚙️</span>Configuración<i>›</i></a><!-- clientes con permiso de ración: su Configuración solo trae la Suplementación (Juan 14/12/2026) -->
+          <a class="dw-item" href="#config" data-drawer-go data-only="cfg"><span class="dw-ic">⚙️</span>Configuración<i>›</i></a><!-- una sola: Admin Principal, o en Clientes quien tiene permiso de ración (solo le trae la Suplementación) · Juan 14/12/2026 -->
           <a class="dw-item hidden" href="#" data-drawer-go data-only="newcow" data-dw-newcow><span class="dw-ic">🐄</span>Nueva vaca<i>›</i></a>
           <a class="dw-item" href="#config" data-drawer-go data-only="main" data-dw-newfarm><span class="dw-ic">🏡</span>Nueva finca<i>›</i></a>
           <a class="dw-item" href="#usuarios" data-drawer-go><span class="dw-ic">👥</span>Usuarios y permisos<i>›</i></a>
@@ -1215,7 +1214,7 @@ async function newCowOpen(){
 function setTab(tab){
   $("menuBtn")?.classList.toggle("hidden", !usMgr());
   document.querySelectorAll('#drawer [data-only="main"]').forEach(a=>a.classList.toggle("hidden", !isMain()));
-  document.querySelectorAll('#drawer [data-only="racion"]').forEach(a=>a.classList.toggle("hidden", !cfgRacionOnly()));
+  document.querySelectorAll('#drawer [data-only="cfg"]').forEach(a=>a.classList.toggle("hidden", !(isMain() || cfgRacionOnly())));
   document.querySelectorAll('#drawer [data-only="newcow"]').forEach(a=>a.classList.toggle("hidden", !newCowCan()));
   if (newCowCan() || window.MKC?.menuNeeded?.()) $("menuBtn")?.classList.remove("hidden");
   if (cfgRacionOnly()) $("menuBtn")?.classList.remove("hidden");
