@@ -40,8 +40,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612142147"></script>
-<script src="clientes.js?v=202612142147"></script>
+<script src="config.js?v=202612161718"></script>
+<script src="clientes.js?v=202612161718"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -381,6 +381,23 @@ details.lac td{padding:6px 8px}
   padding:10px 16px;border-radius:20px;font-size:14px;font-weight:600;z-index:1600;max-width:90vw;text-align:center}
 .ivtabs .seg label span{padding-left:4px;padding-right:4px;font-size:13px}
 .ivt td{white-space:normal}
+.wxgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:12px}
+.wxgrid>div{font-size:14px;min-width:0}
+.wxgrid span{display:block;font-size:12px;color:var(--muted)}
+.wxseg{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
+.wxseg button{flex:1;min-width:64px;padding:8px 6px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;font-size:14px}
+.wxseg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.wxtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wxtiles>div{border:1px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center}
+.wxtiles b{display:block;font-size:18px}
+.wxtiles span{font-size:11px;color:var(--muted)}
+.wxchart svg text{font-size:11px;fill:currentColor;fill-opacity:.7}
+.wxleg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
+.wxleg i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.wxtab{width:100%;border-collapse:collapse;font-size:13px}
+.wxtab th,.wxtab td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.wxtab th:first-child,.wxtab td:first-child{text-align:left}
+.wxtab th{font-size:11px;color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
@@ -449,8 +466,10 @@ details.lac td{padding:6px 8px}
           <path d="M28 44c0-13 4-23 13-30-6 9-9 18-9 30z" fill="#fff" fill-opacity=".9"/>
           <rect x="5" y="42" width="38" height="4" rx="2" fill="#fff" fill-opacity=".7"/>
         </svg></span><b>Pastos</b></a>
+        <a class="appicon hidden" href="#clima" data-perm="clima_ver"><span class="ic" style="--g1:#9ad4ff;--g2:#3a7bd5">🌦️</span><b>Clima</b></a>
       </div>
       <div class="homeedit"><button class="link" id="homeEdit">Organizar íconos</button><button class="link hidden" id="homeReset">Orden original</button></div>
+      <div id="homeClima"></div>
       <div id="homeJC"></div>
       <div id="homeTx"></div>
       <div id="homePush"></div>
@@ -641,6 +660,15 @@ details.lac td{padding:6px 8px}
       <div id="psBody"><div class="empty">Cargando…</div></div>
     </section>
 
+    <!-- ═══ CLIMA (estación meteorológica · weather_obs / weather_daily) ═══ -->
+    <section id="tabClima" class="hidden">
+      <header>
+        <div class="brand"><button class="back" data-home aria-label="Inicio">‹</button><div><h1>Clima</h1><div class="sub" id="wxSub">Estación meteorológica</div></div></div>
+        <button class="link logout">Salir</button>
+      </header>
+      <div id="wxBody"><div class="empty">Cargando…</div></div>
+    </section>
+
     <!-- ═══ CALIDAD DE LECHE (análisis del tanque por finca) ═══ -->
 
     <!-- ═══ MASTITIS (historial CMT de todas las lactancias) ═══ -->
@@ -794,15 +822,41 @@ function idRank(id, q){
   return a.includes(b) ? 3 : -1;
 }
 // teclado de los campos de número: 123 o ABC (se recuerda en el celular)
-const kbMode = () => window.MKC && MKLS.getItem("kbAbc")==="1" ? "text" : "numeric";
-const kbBtn = id => !window.MKC ? "" : `<button type="button" class="kbabc" data-kbfor="${id}">${kbMode()==="text" ? "123" : "ABC"}</button>`;
+// SOLO Mykau Clientes (Juan 16/12/2026): TODOS los buscadores de vaca abren con teclado de números y, si el cliente
+// tiene vacas con letras en el número (MKC.abc, lo averigua clientes.js), tienen el botón ABC / 123.
+const kbLetters = () => !!(window.MKC && MKC.abc);
+const kbMode = () => kbLetters() && MKLS.getItem("kbAbc")==="1" ? "text" : "numeric";
+const kbBtn = id => !window.MKC ? "" : `<button type="button" class="kbabc" ${kbLetters() ? "" : `style="display:none" `}data-kbfor="${id}">${kbMode()==="text" ? "123" : "ABC"}</button>`;
+// buscadores de vaca / ternera (id del input → teclado de números: "decimal" deja la coma para escribir varios)
+const KB_IDS = { cq:"numeric", mq:"numeric", q:"numeric", trIds:"decimal", hrCow:"numeric", hsCow:"numeric", tnId:"decimal",
+  rqQ:"decimal", lsQ:"decimal", gnQ:"decimal", mtId:"numeric", mcCow:"numeric", mkAddId:"numeric", ckQ:"numeric", ckAddId:"numeric", usCalf:"numeric" };
+function kbSync(){
+  if (!window.MKC) return;
+  const abc = kbMode()==="text";
+  for (const id in KB_IDS){
+    const el = document.getElementById(id); if (!el) continue;
+    let b = document.querySelector(`[data-kbfor="${id}"]`);
+    if (!b){ b = document.createElement("button"); b.type = "button"; b.className = "kbabc"; b.dataset.kbfor = id;
+      if (el.classList.contains("usHistOnly")) b.classList.add("usHistOnly");
+      const p = el.parentElement, flex = p && getComputedStyle(p).display.includes("flex");
+      if (flex) el.after(b);
+      else { const w = document.createElement("div"); w.className = "idrow"; el.before(w); w.append(el, b); } }
+    const tx = abc ? "123" : "ABC", ds = kbLetters() ? "" : "none";   // solo si cambia (si no, el observador se repite solo)
+    if (b.textContent !== tx) b.textContent = tx;
+    if (b.style.display !== ds) b.style.display = ds;
+    const im = abc ? "text" : KB_IDS[id]; if (el.inputMode !== im) el.inputMode = im;
+  }
+}
+if (window.MKC){ MKC.kbSync = kbSync;
+  new MutationObserver(()=>{ clearTimeout(kbSync.t); kbSync.t = setTimeout(kbSync, 30); }).observe(document.documentElement, { childList:true, subtree:true }); }
 document.addEventListener("mousedown", e=>{ if (e.target.closest("[data-kbfor]")) e.preventDefault(); });
 document.addEventListener("click", e=>{
   const b = e.target.closest("[data-kbfor]"); if (!b) return; e.preventDefault();
   const abc = kbMode()!=="text"; MKLS.setItem("kbAbc", abc ? "1" : "0");
   document.querySelectorAll("[data-kbfor]").forEach(x=>x.textContent = abc ? "123" : "ABC");
   const el = document.getElementById(b.dataset.kbfor); if (!el) return;
-  el.inputMode = abc ? "text" : "numeric"; el.blur(); setTimeout(()=>{ el.focus(); const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(_){ } }, 40);
+  el.inputMode = abc ? "text" : (KB_IDS[el.id] || "numeric"); el.blur(); setTimeout(()=>{ el.focus(); const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(_){ } }, 40);
+  kbSync();
 });
 const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = d => { if (!d) return "—"; const [y,m,dd]=String(d).slice(0,10).split("-"); return `${dd}/${m}/${y.slice(2)}`; };
@@ -994,7 +1048,8 @@ const PERM_FALLBACK = { insumos_mov_detergente:"insumos_mov_medicamento", insumo
 const permOf = (k, n = 0) => perms[k] || (PERM_FALLBACK[k] && n < 5 ? permOf(PERM_FALLBACK[k], n + 1) : null);
 const INV_PROFILES = ["Administrador", "Admin Principal", "Gerente", "Maria"];
 const ivCan = () => INV_PROFILES.includes(myProfile);
-const can = k => k==="finanzas_ver" || k==="lacto_ver" || k==="lacto_registrar" ? (isMain() && myProfile==="Admin Principal" ? "R" : "N")   // privado: solo Juan
+const can = k => k==="clima_ver" && !perms.clima_ver ? (["Ganadero", "Tanques"].includes(myProfile) ? "N" : "V")   // si el perfil no lo trae (Juan 15/12/2026)
+  : k==="finanzas_ver" || k==="lacto_ver" || k==="lacto_registrar" ? (isMain() && myProfile==="Admin Principal" ? "R" : "N")   // privado: solo Juan
   : (k==="inventario_ver" && ivCan() ? "R" : null) || permOf(k)
   || (k==="registros_ver" && Object.entries(perms).some(([f, v])=>v==="R" && f!=="registros_todos") ? "V" : null) || "N";   // "R" | "V" | "N"
 const canSee = k => MKC.ok(k) && can(k) !== "N", canDo = k => MKC.ok(k) && can(k) === "R";   // Mykau Clientes: solo sus módulos
@@ -1243,6 +1298,8 @@ function setTab(tab){
   $("tabMastitis").classList.toggle("hidden", tab!=="mastitis");
   $("tabSalud").classList.toggle("hidden", tab!=="salud");
   $("tabPastos").classList.toggle("hidden", tab!=="pastos");
+  $("tabClima").classList.toggle("hidden", tab!=="clima");
+  if (tab==="clima") initClima();
   $("tabPesot").classList.toggle("hidden", tab!=="pesot");
   $("tabRapido").classList.toggle("hidden", tab!=="rapido");
   $("tabListas").classList.toggle("hidden", tab!=="listas");
@@ -1272,7 +1329,7 @@ function setTab(tab){
 // pantallas y el permiso que las abre (si no lo tiene, vuelve al inicio)
 const TAB_PERM = { terneras:"terneras_historial terneras_vigilar terneras_registrar", traslados:"traslados", leche:"pesaje_registrar",
   diaria:"diaria_registrar diaria_totales diaria_resumen", reporte:"reporte_ver produccion_ver pastos_ver calidad_ver", registros:"registros_ver", chequeo:"chequeo chequeo_tratamientos chequeo_resultados",
-  mastitis:"mastitis_historial mastitis_vigilar mastitis_registrar", salud:"salud_ver salud_tratar salud_reportar", pastos:"pastos_ver pastos_registrar", pesot:"pesot_registrar", listas:"listas_ver", generador:"generador_ver", lacto:"lacto_ver lacto_registrar", inventario:"inventario_ver insumos_mov_alimento insumos_mov_medicamento insumos_mov_detergente insumos_mov_combustible", finanzas:"finanzas_ver", toros:"toros_ver toros_registrar", racion:"racion_ver racion_registrar", ronda:"ronda_registrar ronda_ver consumo_concentrado", rapido:"vacas_servicio vacas_celo vacas_secado salud_tratar traslados vacas_salida", vaca:"vacas_ver" };
+  mastitis:"mastitis_historial mastitis_vigilar mastitis_registrar", salud:"salud_ver salud_tratar salud_reportar", pastos:"pastos_ver pastos_registrar", clima:"clima_ver", pesot:"pesot_registrar", listas:"listas_ver", generador:"generador_ver", lacto:"lacto_ver lacto_registrar", inventario:"inventario_ver insumos_mov_alimento insumos_mov_medicamento insumos_mov_detergente insumos_mov_combustible", finanzas:"finanzas_ver", toros:"toros_ver toros_registrar", racion:"racion_ver racion_registrar", ronda:"ronda_registrar ronda_ver consumo_concentrado", rapido:"vacas_servicio vacas_celo vacas_secado salud_tratar traslados vacas_salida", vaca:"vacas_ver" };
 function route(){
   const h = decodeURIComponent(location.hash.slice(1));
   const tk = Object.keys(TAB_PERM).find(k=>h.startsWith(k));
@@ -1298,6 +1355,7 @@ function route(){
   if (h.startsWith("toros")) { setTab("toros"); return; }
   if (h.startsWith("racion")) { setTab("racion"); return; }
   if (h.startsWith("ronda")) { setTab("ronda"); return; }
+  if (h.startsWith("clima")) { setTab("clima"); return; }
   if (h.startsWith("pastos")) { setTab("pastos"); const id = +h.slice(7); initPastos().then(()=> id ? loadPaddock(id) : loadPastos()); return; }
   if (h.startsWith("mastitis")) { setTab("mastitis"); const id = h.slice(9); id==="chequeo" ? mtShow() : id==="cultivos" ? mcShow() : id ? loadMastCow(id) : loadMastWatch(); return; }
   if (!h.startsWith("vaca")) { setTab("inicio"); return; }
@@ -1332,6 +1390,7 @@ const UP_FUNCS = [
   ["Reportes", [["reporte_ver","Ver reporte reproductivo (repro, IA y toros)"],["reporte_editar","Escribir IEP y tasa de descarte"],["produccion_ver","Ver reporte de producción de leche"],["calidad_ver","Ver análisis de calidad de leche"]]],
   ["Salud", [["salud_ver","Ver vacas en tratamiento y en retiro"],["salud_reportar","Reportar animal enfermo"],["salud_tratar","Formular tratamiento"],["salud_aplicar","Aplicar tratamientos programados (descuenta del inventario)"]]],
   ["Pastos", [["pastos_ver","Ver potreros y pastoreos"],["pastos_registrar","Registrar labores, pastoreo, aforo y lluvia"]]],
+  ["Clima", [["clima_ver","Ver clima de la estación meteorológica"]]],
   ["Registros", [["registros_ver","Ver mis registros"],["registros_todos","Ver registros de todos los usuarios"]]],
   ["Otros", [["traslados","Registrar traslados"],["pesot_registrar","Registrar pesaje de terneras y novillas"],["vacas_destete","Registrar destete de terneras"],["listas_ver","Ver listas de trabajo"],["generador_ver","Usar generador de listas"]]],
   ["Insumos", [["inventario_ver","Ver inventario de insumos"],["insumos_mov_alimento","Registrar movimientos de alimento"],["insumos_mov_medicamento","Registrar movimientos de medicamentos"],["insumos_mov_detergente","Registrar movimientos de detergentes (ordeño)"],["insumos_mov_combustible","Registrar movimientos de combustibles y aceites"]]],
@@ -1721,9 +1780,234 @@ function renderHome(){
   applyHomeOrder(); bnavMark();
   document.querySelectorAll("[data-perm]").forEach(el=>el.classList.toggle("hidden", !el.dataset.perm.split(" ").some(canSee)));
   $("homeDate").textContent = new Date().toLocaleDateString("es-CO", { weekday:"long", day:"numeric", month:"long" });
-  homeAbx(); ivBadge(); homeJC(); homeTx(); homePush();
+  homeAbx(); ivBadge(); homeClima(); homeJC(); homeTx(); homePush();
   window.MKC?.markHome?.();   // Mykau Clientes: marca "apagado" en los módulos apagados (solo los ve Juan)
 }
+// ═══════════ CLIMA (estación meteorológica · weather_obs / weather_daily, SQL/clima_estacion.sql) ═══════════
+// La Edge Function weather-pull guarda una lectura cada 5 min. La base solo deja ver las fincas del usuario (RLS).
+// Inicio: tarjeta "ahora" (homeClima) + ícono 🌦️ (solo si alguna finca del usuario tiene estación).
+// Módulo #clima: 24 h / 7 días / 30 días / 12 meses con gráficas, resumen y tabla. Permiso clima_ver.
+const WX_DIRS = ["N","NE","E","SE","S","SO","O","NO"];
+const WX_MON = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const wxDir = d => d==null ? "" : WX_DIRS[Math.round(d / 45) % 8];
+const wxNum = (v, dec=1) => v==null || v==="" || !isFinite(v) ? "–" : (+v).toLocaleString("es-CO", { maximumFractionDigits:dec });
+// ITH (NRC 1971) en vacas lecheras: ≥68 leve, ≥72 moderado, ≥80 severo
+const wxThi = t => t==null ? ["", "var(--muted)"] : t>=80 ? ["Estrés por calor severo", "var(--s5)"] : t>=72 ? ["Estrés por calor moderado", "var(--s3)"]
+  : t>=68 ? ["Estrés por calor leve", "var(--s2)"] : ["Sin estrés por calor", "var(--s0)"];
+function wxAgo(iso){ const m = Math.round((Date.now() - new Date(iso)) / 6e4);
+  return m<1 ? "ahora" : m<60 ? `hace ${m} min` : m<1440 ? `hace ${Math.round(m/60)} h` : `hace ${Math.round(m/1440)} d`; }
+const wxLocalDay = ms => { const d = new Date(ms); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const wxDay = d => new Date(d + "T00:00:00").getTime();
+const wxDLab = ms => { const d = new Date(ms); return `${d.getDate()} ${WX_MON[d.getMonth()]}`; };
+const wxFarmName = id => jget("mkFarms", []).find(f=>+f.id===+id)?.name || "";
+const wxCol = (rows, k) => rows.map(r=>r[k]).filter(v=>v!=null && v!=="").map(Number).filter(isFinite);
+const wxMin = a => a.length ? Math.min(...a) : null, wxMax = a => a.length ? Math.max(...a) : null;
+const wxAvg = a => a.length ? a.reduce((s, x)=>s + x, 0) / a.length : null;
+const WX_C = { tmax:"#e8590c", tmin:"#3a7bd5", t:"#e8590c", rain:"#3a7bd5", thi:"#c2255c", hum:"#0ca678" };
+
+// última lectura + lluvia/mín/máx de los últimos 7 días (se guarda para ver sin señal)
+async function wxLatest(farm){
+  let wx = jget("climaLast", null);
+  if (wx && farm && +wx.obs.farm_id!==+farm) wx = null;
+  if (!navigator.onLine) return wx;
+  let q = sb.from("weather_obs").select("farm_id,obs_at,temp_c,humidity,wind_kmh,gust_kmh,wind_dir,rain_rate_mmh,rain_day_mm,batt_ok,thi");
+  if (farm) q = q.eq("farm_id", farm);
+  const o = await q.order("obs_at", { ascending:false }).limit(1);
+  if (o.error) return wx;
+  if (!o.data?.length){ if (!farm) jset("climaLast", null); return null; }
+  const f = o.data[0].farm_id;
+  const d = await sb.from("weather_daily").select("farm_id,day,rain_mm,temp_min,temp_max").eq("farm_id", f).gte("day", wxLocalDay(Date.now() - 6*864e5));
+  wx = { obs:o.data[0], days:d.data || [] };
+  jset("climaLast", wx);
+  return wx;
+}
+function wxNowHtml(wx, link){
+  const o = wx.obs, t = wx.days.find(x=>x.day===today()) || {}, rain7 = wx.days.reduce((s, x)=>s + (+x.rain_mm || 0), 0);
+  const [thTxt, thCol] = wxThi(o.thi), old = Date.now() - new Date(o.obs_at) > 30*6e4;
+  return `<div class="card" ${link ? `data-wxgo style="cursor:pointer;` : `style="`}margin:14px 0 0;border-left:4px solid ${thCol}">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>🌦️ Clima ${esc(wxFarmName(o.farm_id))}</b>
+      <span class="sub" style="${old ? "color:var(--s4)" : ""}">${old ? "⚠️ sin datos nuevos · " : ""}${wxAgo(o.obs_at)}</span></div>
+    <div style="display:flex;align-items:center;gap:14px;margin-top:8px">
+      <div style="font-size:38px;font-weight:700;line-height:1">${wxNum(o.temp_c)}°</div>
+      <div class="sub" style="line-height:1.5">Hoy mín ${wxNum(t.temp_min)}° · máx ${wxNum(t.temp_max)}°<br>💧 Humedad ${wxNum(o.humidity, 0)} %</div>
+    </div>
+    <div class="wxgrid">
+      <div>🌧️ <b>${wxNum(o.rain_day_mm)} mm</b><span>${+o.rain_rate_mmh>0 ? `lloviendo · ${wxNum(o.rain_rate_mmh)} mm/h` : "lluvia de hoy"}</span></div>
+      <div>📅 <b>${wxNum(rain7)} mm</b><span>lluvia últimos 7 días</span></div>
+      <div>💨 <b>${wxNum(o.wind_kmh, 0)} km/h${+o.wind_kmh>0 ? " " + wxDir(o.wind_dir) : ""}</b><span>ráfaga ${wxNum(o.gust_kmh, 0)} km/h</span></div>
+      <div>🐄 <b style="color:${thCol}">ITH ${wxNum(o.thi)}</b><span>${thTxt}</span></div>
+    </div>
+    ${o.batt_ok===false ? `<div class="sub" style="color:var(--s4);margin-top:8px">🔋 Cambiar las pilas de la estación</div>` : ""}
+    ${link ? `<div class="sub" style="text-align:right;margin-top:8px;color:var(--accent)">Ver historial y gráficas ›</div>` : ""}</div>`;
+}
+async function homeClima(){
+  const box = $("homeClima"); if (!box) return;
+  const ic = document.querySelector('#tabInicio [href="#clima"]');
+  if (!canSee("clima_ver")){ box.innerHTML = ""; ic?.classList.add("hidden"); return; }
+  const wx = await wxLatest();
+  ic?.classList.toggle("hidden", !wx);   // sin estación en sus fincas: ni ícono ni tarjeta
+  box.innerHTML = wx ? wxNowHtml(wx, true) : "";
+}
+
+// ── gráfica simple en SVG: líneas, barras y líneas de referencia ──
+function wxPlot(box, o){
+  if (!box) return;
+  const W = Math.max(300, Math.round(box.clientWidth) || 600), H = 170, L = 34, R = 10, T = 10, B = 22;
+  const vals = [...(o.lines || []).flatMap(l=>l.pts.map(p=>p[1])), ...(o.bars?.pts || []).map(p=>p[1]), ...(o.refs || []).map(r=>r.v)].filter(v=>v!=null && isFinite(v));
+  if (!vals.length){ box.innerHTML = `<div class="empty">Sin datos</div>`; return; }
+  let v0 = Math.min(...vals), v1 = Math.max(...vals);
+  if (o.bars) v0 = Math.min(0, v0);
+  if (o.bars && v1 < 1) v1 = 1;
+  const raw = Math.max(o.minTick || .5, (v1 - v0) / 4), mag = 10 ** Math.floor(Math.log10(raw)), tick = [1,2,5,10].map(m=>m*mag).find(x=>x>=raw);
+  v0 = Math.floor(v0 / tick) * tick; v1 = Math.ceil(v1 / tick) * tick; if (v1===v0) v1 += tick;
+  const X = ms => L + (ms - o.x0) / (o.x1 - o.x0) * (W - L - R), Y = v => T + (v1 - v) / (v1 - v0) * (H - T - B);
+  let g = "";
+  for (let y = v0; y <= v1 + 1e-9; y += tick) g += `<line x1="${L}" x2="${W-R}" y1="${Y(y)}" y2="${Y(y)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-5}" y="${Y(y)+4}" text-anchor="end">${+y.toFixed(1)}</text>`;
+  (o.xticks || []).forEach(t=>{ if (t.ms >= o.x0 && t.ms <= o.x1) g += `<text x="${X(t.ms)}" y="${H-6}" text-anchor="middle">${t.lab}</text>`; });
+  (o.refs || []).forEach(r=>{ g += `<line x1="${L}" x2="${W-R}" y1="${Y(r.v)}" y2="${Y(r.v)}" style="stroke:${r.color}" stroke-dasharray="4 3"/>`
+    + `<text x="${W-R}" y="${Y(r.v) - 3 < T + 9 ? Y(r.v) + 12 : Y(r.v) - 3}" text-anchor="end" style="fill:${r.color};fill-opacity:1">${r.lab}</text>`; });
+  if (o.bars){ const bw = Math.max(1.5, (X(o.x0 + o.bars.w) - X(o.x0)) * .7);
+    o.bars.pts.forEach(([ms, v])=>{ if (!(v > 0)) return;
+      g += `<rect x="${(X(ms + o.bars.w/2) - bw/2).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - Y(v)).toFixed(1)}" rx="1.5" style="fill:${o.bars.color}"/>`; }); }
+  (o.lines || []).forEach(l=>{ const pts = l.pts.filter(p=>p[1]!=null && isFinite(p[1]));
+    if (pts.length > 1) g += `<polyline points="${pts.map(p=>`${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")}" fill="none" style="stroke:${l.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    if (pts.length <= 40) pts.forEach(p=>{ g += `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.6" style="fill:${l.color}"/>`; }); });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="color:var(--ink);display:block">${g}</svg>`;
+}
+const wxTiles = a => `<div class="wxtiles">${a.map(([v, l])=>`<div><b>${v}</b><span>${l}</span></div>`).join("")}</div>`;
+const wxLeg = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
+const wxBox = (id, title, leg) => `<div style="margin-top:18px"><b style="font-size:14px">${title}</b><div class="wxchart" id="${id}" style="margin-top:6px"></div>${leg ? `<div class="wxleg">${leg}</div>` : ""}</div>`;
+// líneas del ITH: 68 siempre; 72 y 80 solo si los datos se acercan
+const wxThiRefs = mx => [{ v:68, color:"var(--s2)", lab:"68 leve" }, { v:72, color:"var(--s3)", lab:"72 moderado" }, { v:80, color:"var(--s5)", lab:"80 severo" }].filter(r=>r.v===68 || (mx ?? 0) >= r.v - 3);
+const WX_THI_NOTE = `<div class="sub" style="margin-top:6px;font-size:12px">ITH = índice temperatura-humedad. Desde 68 las vacas lecheras empiezan a sentir estrés por calor (comen menos y baja la leche).</div>`;
+const wxTable = (head, rows) => `<div style="overflow-x:auto;margin-top:18px"><table class="wxtab"><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+
+// ── módulo ──
+let wxS = { per:null, farm:null, farms:[], tok:0 };
+const WX_PERS = [["24h","24 h"], ["7d","7 días"], ["30d","30 días"], ["12m","12 meses"]];
+async function initClima(){
+  wxS.per = wxS.per || jget("wxPer", "24h");
+  const body = $("wxBody");
+  if (!navigator.onLine){ const wx = jget("climaLast", null);
+    body.innerHTML = (wx ? wxNowHtml(wx) : "") + `<div class="card" style="margin-top:14px"><div class="empty">Sin señal: el historial y las gráficas necesitan internet.</div></div>`; return; }
+  if (!wxS.farms.length){
+    const { data } = await sb.from("weather_daily").select("farm_id").gte("day", wxLocalDay(Date.now() - 3*864e5));
+    wxS.farms = [...new Set((data || []).map(x=>x.farm_id))].sort((a, b)=>a - b);
+    if (!wxS.farms.includes(wxS.farm)) wxS.farm = wxS.farms[0] || null;
+  }
+  wxRender();
+}
+async function wxRender(){
+  const body = $("wxBody"), farm = wxS.farm, per = wxS.per;
+  if (!farm){ body.innerHTML = `<div class="card"><div class="empty">Ninguna de tus fincas tiene estación meteorológica todavía.</div></div>`; return; }
+  $("wxSub").textContent = "Estación meteorológica · " + wxFarmName(farm);
+  const farmSel = wxS.farms.length > 1 ? `<div class="wxseg">${wxS.farms.map(f=>`<button data-wxfarm="${f}" class="${f===farm ? "on" : ""}">${esc(wxFarmName(f))}</button>`).join("")}</div>` : "";
+  body.innerHTML = farmSel + `<div id="wxNow"></div><div class="card" style="margin-top:14px">
+    <div class="wxseg">${WX_PERS.map(([k, l])=>`<button data-wxper="${k}" class="${k===per ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div id="wxPer"><div class="empty">Cargando…</div></div></div>`;
+  wxLatest(farm).then(wx=>{ if ($("wxNow")) $("wxNow").innerHTML = wx ? wxNowHtml(wx) : ""; });
+  const now = Date.now(), tok = wxS.tok = Math.random();
+  let res;
+  if (per==="24h"){
+    const { data, error } = await sb.from("weather_obs").select("obs_at,temp_c,humidity,thi,rain_day_mm,gust_kmh")
+      .eq("farm_id", farm).gte("obs_at", new Date(now - 864e5).toISOString()).order("obs_at").limit(400);
+    if (tok!==wxS.tok) return;
+    if (error) return wxErr(error);
+    res = wx24(data || [], now);
+  } else {
+    const n = per==="7d" ? 7 : per==="30d" ? 30 : 365, dn = new Date(now);
+    const since = per==="12m" ? wxLocalDay(new Date(dn.getFullYear(), dn.getMonth() - 11, 1).getTime()) : wxLocalDay(now - (n - 1)*864e5);   // 12 meses = desde el día 1
+    const { data, error } = await sb.from("weather_daily").select("day,rain_mm,temp_min,temp_max,hum_avg,gust_max,thi_max")
+      .eq("farm_id", farm).gte("day", since).order("day");
+    if (tok!==wxS.tok) return;
+    if (error) return wxErr(error);
+    res = per==="12m" ? wxMonths(data || [], now) : wxDays(data || [], since, now, n);
+  }
+  $("wxPer").innerHTML = res.html; res.draw();
+}
+const wxErr = e => { $("wxPer").innerHTML = `<div class="empty">No se pudo cargar: ${esc(e.message)}</div>`; };
+
+// últimas 24 horas: lecturas cada 5 min; la lluvia por hora sale de lo que sube el acumulado del día
+function wx24(rows, now){
+  if (!rows.length) return { html:`<div class="empty">Sin lecturas en las últimas 24 horas.</div>`, draw(){} };
+  const ms = r => new Date(r.obs_at).getTime(), x0 = now - 864e5, x1 = now;
+  const hr = {}; let prev = null, rain = 0;
+  rows.forEach(r=>{ if (r.rain_day_mm==null) return; const v = +r.rain_day_mm;
+    const inc = prev==null ? 0 : v >= prev ? v - prev : v;   // a medianoche el acumulado vuelve a 0
+    prev = v; if (inc <= 0) return;
+    const h = Math.floor(ms(r) / 36e5) * 36e5; hr[h] = (hr[h] || 0) + inc; rain += inc; });
+  const thi = wxCol(rows, "thi"), hot = rows.filter(r=>+r.thi >= 68).length * 5 / 60;
+  const html = wxTiles([[wxNum(rain) + " mm", "lluvia 24 h"], [wxNum(wxMin(wxCol(rows, "temp_c"))) + "°", "mínima"], [wxNum(wxMax(wxCol(rows, "temp_c"))) + "°", "máxima"],
+      [wxNum(wxAvg(wxCol(rows, "humidity")), 0) + " %", "humedad prom."], [wxNum(wxMax(thi)), "ITH máximo"], [wxNum(hot, 1) + " h", "con ITH ≥ 68"]])
+    + wxBox("wxC1", "🌡️ Temperatura (°C)") + wxBox("wxC2", "🌧️ Lluvia por hora (mm)") + wxBox("wxC3", "💧 Humedad (%)")
+    + wxBox("wxC4", "🐄 ITH (estrés por calor)") + WX_THI_NOTE;
+  // tabla por hora (la más reciente arriba)
+  const byH = {}; rows.forEach(r=>{ const h = Math.floor(ms(r) / 36e5) * 36e5; (byH[h] = byH[h] || []).push(r); });
+  const hh = ms => String(new Date(ms).getHours()).padStart(2, "0") + ":00";
+  const tbl = wxTable(["Hora", "Temp", "Hum", "Lluvia", "ITH máx"], Object.keys(byH).map(Number).sort((a, b)=>b - a).map(h=>{ const g = byH[h];
+    return `<tr><td>${hh(h)}</td><td>${wxNum(wxAvg(wxCol(g, "temp_c")))}°</td><td>${wxNum(wxAvg(wxCol(g, "humidity")), 0)} %</td><td>${hr[h] ? wxNum(hr[h]) + " mm" : "–"}</td><td>${wxNum(wxMax(wxCol(g, "thi")))}</td></tr>`; }));
+  const xticks = []; for (let t = Math.ceil(x0 / 36e5) * 36e5; t <= x1; t += 36e5) if (new Date(t).getHours() % 6 === 0) xticks.push({ ms:t, lab:hh(t) });
+  const line = k => rows.map(r=>[ms(r), r[k]==null ? null : +r[k]]);
+  return { html:html + tbl, draw(){
+    wxPlot($("wxC1"), { x0, x1, xticks, lines:[{ pts:line("temp_c"), color:WX_C.t }] });
+    wxPlot($("wxC2"), { x0, x1, xticks, bars:{ pts:Object.entries(hr).map(([h, v])=>[+h, v]), w:36e5, color:WX_C.rain } });
+    wxPlot($("wxC3"), { x0, x1, xticks, lines:[{ pts:line("humidity"), color:WX_C.hum }] });
+    wxPlot($("wxC4"), { x0, x1, xticks, refs:wxThiRefs(wxMax(thi)), lines:[{ pts:line("thi"), color:WX_C.thi }] });
+  } };
+}
+// 7 o 30 días: un dato por día (vista weather_daily)
+function wxDays(rows, since, now, n){
+  if (!rows.length) return { html:`<div class="empty">Aún no hay datos en este período.</div>`, draw(){} };
+  const x0 = wxDay(since), x1 = wxDay(wxLocalDay(now)) + 864e5, mid = d => wxDay(d) + 432e5;
+  const rainA = wxCol(rows, "rain_mm"), thi = wxCol(rows, "thi_max");
+  const html = wxTiles([[wxNum(rainA.reduce((s, x)=>s + x, 0)) + " mm", "lluvia total"], [rainA.filter(x=>x >= 1).length, "días con lluvia"],
+      [wxNum(wxMin(wxCol(rows, "temp_min"))) + "°", "mínima"], [wxNum(wxMax(wxCol(rows, "temp_max"))) + "°", "máxima"],
+      [wxNum(wxMax(thi)), "ITH máximo"], [thi.filter(x=>x >= 68).length, "días con ITH ≥ 68"]])
+    + wxBox("wxC1", "🌡️ Temperatura (°C)", wxLeg(WX_C.tmax, "máxima") + wxLeg(WX_C.tmin, "mínima"))
+    + wxBox("wxC2", "🌧️ Lluvia por día (mm)") + wxBox("wxC4", "🐄 ITH máximo del día") + WX_THI_NOTE
+    + wxTable(["Día", "Lluvia", "Mín", "Máx", "Hum", "Ráfaga", "ITH máx"], rows.slice().reverse().map(r=>`<tr><td>${wxDLab(wxDay(r.day))}</td>
+      <td>${wxNum(r.rain_mm)} mm</td><td>${wxNum(r.temp_min)}°</td><td>${wxNum(r.temp_max)}°</td><td>${wxNum(r.hum_avg, 0)} %</td><td>${wxNum(r.gust_max, 0)} km/h</td>
+      <td style="color:${wxThi(r.thi_max)[1]};font-weight:600">${wxNum(r.thi_max)}</td></tr>`));
+  const xticks = []; for (let i = 0, t = x0; t < x1; i++, t += 864e5) if (n<=7 || i % 5 === 0) xticks.push({ ms:t + 432e5, lab:wxDLab(t) });
+  const line = k => rows.map(r=>[mid(r.day), r[k]==null ? null : +r[k]]);
+  return { html, draw(){
+    wxPlot($("wxC1"), { x0, x1, xticks, lines:[{ pts:line("temp_max"), color:WX_C.tmax }, { pts:line("temp_min"), color:WX_C.tmin }] });
+    wxPlot($("wxC2"), { x0, x1, xticks, bars:{ pts:rows.map(r=>[wxDay(r.day), +r.rain_mm || 0]), w:864e5, color:WX_C.rain } });
+    wxPlot($("wxC4"), { x0, x1, xticks, refs:wxThiRefs(wxMax(thi)), lines:[{ pts:line("thi_max"), color:WX_C.thi }] });
+  } };
+}
+// 12 meses: se suma la lluvia por mes; temperaturas = promedio de las mínimas y máximas diarias
+function wxMonths(rows, now){
+  if (!rows.length) return { html:`<div class="empty">Aún no hay datos en este período.</div>`, draw(){} };
+  const d = new Date(now), x0 = new Date(d.getFullYear(), d.getMonth() - 11, 1).getTime(), x1 = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+  const M = {}; rows.forEach(r=>{ const k = r.day.slice(0, 7); (M[k] = M[k] || []).push(r); });
+  const ms = k => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).getTime();
+  const mon = Object.keys(M).sort().map(k=>{ const g = M[k], rain = wxCol(g, "rain_mm");
+    return { k, ms:ms(k), rain:rain.reduce((s, x)=>s + x, 0), rainDays:rain.filter(x=>x >= 1).length, tmin:wxAvg(wxCol(g, "temp_min")), tmax:wxAvg(wxCol(g, "temp_max")),
+      lo:wxMin(wxCol(g, "temp_min")), hi:wxMax(wxCol(g, "temp_max")), thi:wxMax(wxCol(g, "thi_max")), hot:wxCol(g, "thi_max").filter(x=>x >= 68).length, n:g.length }; });
+  const rainA = wxCol(rows, "rain_mm"), thi = wxCol(rows, "thi_max"), w = 30.4*864e5;
+  const html = wxTiles([[wxNum(rainA.reduce((s, x)=>s + x, 0), 0) + " mm", "lluvia total"], [rainA.filter(x=>x >= 1).length, "días con lluvia"],
+      [wxNum(wxMin(wxCol(rows, "temp_min"))) + "°", "mínima"], [wxNum(wxMax(wxCol(rows, "temp_max"))) + "°", "máxima"],
+      [wxNum(wxMax(thi)), "ITH máximo"], [thi.filter(x=>x >= 68).length, "días con ITH ≥ 68"]])
+    + wxBox("wxC2", "🌧️ Lluvia por mes (mm)") + wxBox("wxC1", "🌡️ Temperatura promedio (°C)", wxLeg(WX_C.tmax, "máxima prom.") + wxLeg(WX_C.tmin, "mínima prom."))
+    + wxBox("wxC4", "🐄 ITH máximo del mes") + WX_THI_NOTE
+    + wxTable(["Mes", "Lluvia", "Días lluvia", "Mín prom", "Máx prom", "ITH máx", "Días ITH≥68"], mon.slice().reverse().map(m=>`<tr>
+      <td>${WX_MON[+m.k.slice(5, 7) - 1]} ${m.k.slice(0, 4)}${m.n < 28 ? ` <span class="sub">(${m.n} d)</span>` : ""}</td><td>${wxNum(m.rain, 0)} mm</td><td>${m.rainDays}</td>
+      <td>${wxNum(m.tmin)}°</td><td>${wxNum(m.tmax)}°</td><td style="color:${wxThi(m.thi)[1]};font-weight:600">${wxNum(m.thi)}</td><td>${m.hot}</td></tr>`));
+  const xticks = []; for (let i = 0; i < 12; i++){ const t = new Date(d.getFullYear(), d.getMonth() - 11 + i, 1); xticks.push({ ms:t.getTime() + w/2, lab:WX_MON[t.getMonth()] }); }
+  return { html, draw(){
+    wxPlot($("wxC2"), { x0, x1, xticks, bars:{ pts:mon.map(m=>[m.ms, m.rain]), w, color:WX_C.rain } });
+    wxPlot($("wxC1"), { x0, x1, xticks, lines:[{ pts:mon.map(m=>[m.ms + w/2, m.tmax]), color:WX_C.tmax }, { pts:mon.map(m=>[m.ms + w/2, m.tmin]), color:WX_C.tmin }] });
+    wxPlot($("wxC4"), { x0, x1, xticks, refs:wxThiRefs(wxMax(thi)), lines:[{ pts:mon.map(m=>[m.ms + w/2, m.thi]), color:WX_C.thi }] });
+  } };
+}
+document.addEventListener("click", e=>{
+  if (e.target.closest("[data-wxgo]")){ location.hash = "clima"; return; }
+  const p = e.target.closest("[data-wxper]"); if (p){ wxS.per = p.dataset.wxper; jset("wxPer", wxS.per); wxRender(); return; }
+  const f = e.target.closest("[data-wxfarm]"); if (f){ wxS.farm = +f.dataset.wxfarm; wxRender(); }
+});
+// al girar el celular o cambiar el tamaño, las gráficas se vuelven a dibujar con el ancho nuevo
+addEventListener("resize", ()=>{ clearTimeout(wxS.rt); wxS.rt = setTimeout(()=>{ if (location.hash==="#clima" && $("wxPer")) wxRender(); }, 300); });
 // ═══════════ NOTIFICACIONES PUSH (avisos al celular aunque Mykau esté cerrada) ═══════════
 // La base deja el aviso en push_queue y la Edge Function send-push lo manda a los celulares de los perfiles de la regla
 // (push_rules). Aquí solo se pide el permiso y se guarda el celular en push_subscriptions. Sirve para cualquier aviso nuevo.
@@ -6066,6 +6350,14 @@ function trCntRows(){
   return [...new Set([...st, ...trCnt.extra])].map(code=>({ code, b:trBull(code) || {}, sys:trStock(t, code) }))
     .sort((a, b)=>(b.b.sexed ? 1 : 0) - (a.b.sexed ? 1 : 0) || byNumTxt(a.code, b.code));
 }
+// Lista de toros para agregar al conteo (Juan 16/12/2026: con el campo de texto no lograba agregar): los que no están ya en la lista,
+// primero los activos; al escoger uno se agrega solo.
+function trCntAddOpts(rows){
+  const have = new Set(rows.map(r=>r.code));
+  const bs = (trData?.bulls || []).filter(b=>!have.has(b.code))
+    .sort((a, b)=>(b.active ? 1 : 0) - (a.active ? 1 : 0) || byNumTxt(a.code, b.code));
+  return `<option value="">＋ Agregar un toro de la lista…</option>` + bs.map(b=>`<option value="${esc(b.code)}">${esc(b.code)} · ${esc(b.name || "")}${b.sexed ? " ♀" : ""}${b.active ? "" : " (inactivo)"}</option>`).join("");
+}
 function trCntHint(r){
   const v = trCnt.q[r.code]; if (v==null || v==="") return `en el sistema <b>${r.sys}</b>`;
   const d = +v - r.sys;
@@ -6084,8 +6376,7 @@ function trCntHtml(){
           <div class="sub" data-trch="${esc(r.code)}">${trCntHint(r)}</div></div>
         <input type="number" inputmode="numeric" min="0" data-trcq="${esc(r.code)}" value="${esc(trCnt.q[r.code] ?? "")}" placeholder="hay" style="width:86px;flex:none;font-size:18px;text-align:center"></div>`).join("")
       || `<div class="empty">Este termo no tiene pajillas registradas. Agrega los toros que encuentres.</div>`}
-      <div class="row" style="gap:8px;margin-top:10px;align-items:center"><input id="trCAdd" list="trBulls" placeholder="＋ Otro toro que está en el termo" autocapitalize="characters" style="text-transform:uppercase">${trBullList()}
-        <button class="btn ghost" id="trCAddBtn" style="width:auto;flex:none">Agregar</button></div></div>
+      <div style="margin-top:10px"><select id="trCAdd" style="width:100%">${trCntAddOpts(rows)}</select></div></div>
     <div class="err" id="trErr"></div>
     <button class="btn" id="trCSave" style="margin-bottom:12px;font-size:18px;padding:14px" ${n ? "" : "disabled"}>💾 Guardar conteo${n ? ` · ${n} toro${n===1 ? "" : "s"}` : ""}</button>`;
 }
@@ -6164,6 +6455,8 @@ function trWire(){
     if (t.id==="trCTank"){ if (Object.values(trCnt.q).some(v=>v!=="" && v!=null) && !confirm("Cambiar de termo borra los números que escribiste. ¿Seguir?")){ t.value = trCnt.tank; return; }
       trCnt = { tank:t.value, date:trCnt.date, q:{}, extra:[] }; return renderToros(); }
     if (t.id==="trCDate"){ trCnt.date = t.value || today(); return; }
+    if (t.id==="trCAdd"){ const code = t.value; if (!code) return;
+      if (!trCnt.extra.includes(code)) trCnt.extra.push(code); return renderToros(); }
     if (t.dataset.trsv){ const [tank, code, n] = t.dataset.trsv.split("|"), cur = new Set(trSvOf(tank, code)), k = +n;
       t.checked ? cur.add(k) : cur.delete(k); trSvSave(tank, code, [...cur].sort((a, b)=>a - b)).then(()=>renderToros()); return; }
     if (t.id==="trMvFrom"){
@@ -6215,10 +6508,6 @@ function trWire(){
       if (er) return err(permErr(er));
       toast(`Toro ${code} guardado ✓`); trState.edit = null; trState.q = code; await trLoad(); return renderToros();
     }
-    if (t.id==="trCAddBtn"){
-      const code = $("trCAdd").value.trim().toUpperCase(); if (!code) return;
-      if (!trBull(code)) return err(`El toro ${code} no está creado. Créalo en la pestaña Toros (o con un Ingreso).`);
-      if (!trCnt.extra.includes(code)) trCnt.extra.push(code); err(""); return renderToros(); }
     if (t.id==="trCSave"){
       const tank = trCnt.tank, date = trCnt.date || today();
       const rows = trCntRows().filter(r=>trCnt.q[r.code]!=null && trCnt.q[r.code]!=="").map(r=>({ ...r, q:+trCnt.q[r.code], d:+trCnt.q[r.code] - r.sys }));
@@ -9028,12 +9317,13 @@ const mtTxText = p => [...MT_TX.filter(x=>p.sel.includes(x.k)).map(x=>x.txt(p.q.
   ...MT_X.filter(x=>p.sel.includes(x.k)).map(x=>x.txt), p.note].filter(Boolean).join(" + ");
 // existencias de los antibióticos de mastitis en la finca (Insumos): solo se ofrecen los que hay (Juan 01/12/2026)
 async function mtStock(){
+  if (window.MKC) return;   // Mykau Clientes: mastitis sin inventario (Juan 16/12/2026) → salen todos los antibióticos
   if (!navigator.onLine || (mt.stock ||= {})[mt.farm]) return;
   const { data } = await sb.from("supply_stock").select("code,stock").eq("farm_id", mt.farm).in("code", MT_TX.map(x=>x.code));
   mt.stock[mt.farm] = Object.fromEntries((data || []).map(x=>[x.code, +x.stock || 0]));
   if (location.hash==="#mastitis/chequeo" && (mt.mode==="tx" || mt.mode==="rev")) mtRender();
 }
-const mtHas = x => { const st = (mt.stock || {})[mt.farm]; return !st || (st[x.code] || 0) > 0; };
+const mtHas = x => { if (window.MKC) return true; const st = (mt.stock || {})[mt.farm]; return !st || (st[x.code] || 0) > 0; };
 // última leche de las vacas (para escoger el tratamiento)
 async function mtMilk(ids){
   ids = ids.filter(id=>!((mt.milk ||= {}) && id in mt.milk)); if (!ids.length || !navigator.onLine) return;
@@ -9123,7 +9413,7 @@ async function mtTxProgram(){
     if (items.length){
       p.cid ||= crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random();
       let { data:t, error } = await sb.from("treatments_cow").upsert({ client_id:p.cid, farm_id:mt.farm, cow_id:id, start_date:mt.date, diagnosis:"Mastitis clínica",
-        protocol:"Mastitis", prescribed_by:who, notes:txt, to_apply:true }, { onConflict:"client_id", ignoreDuplicates:true }).select("id");
+        protocol:"Mastitis", prescribed_by:who, notes:txt, to_apply:!window.MKC }, { onConflict:"client_id", ignoreDuplicates:true }).select("id");
       if (!error && !t?.length) ({ data:t, error } = await sb.from("treatments_cow").select("id").eq("client_id", p.cid));
       if (error || !t?.length){ err(`${id}: no se pudo programar (${error?.message || "sin permiso"})`); continue; }
       const { data:has } = await sb.from("treatment_items").select("id").eq("treatment_id", t[0].id).limit(1);
@@ -9139,15 +9429,22 @@ async function mtTxProgram(){
 }
 // chequeo que ya subió otra persona (ej. Felipe registra y Nataly formula): se trae de la base al celular (Juan 01/12/2026)
 async function mtLoadUp(){
-  const k = mtKey(); if (!navigator.onLine || (mt.upLoaded ||= {})[k]) return;
-  mt.upLoaded[k] = true;
+  // se vuelve a mirar cada 30 s (antes una sola vez): así quien registró ve lo que formuló otra persona después
+  const k = mtKey(), now = Date.now(); if (!navigator.onLine || now - ((mt.upLoaded ||= {})[k] || 0) < 30000) return;
+  mt.upLoaded[k] = now;
   let q = sb.from("cow_mastitis").select("cow_id,ai,ad,pi,pd,observation,treatment,review_jc").eq("farm_id", mt.farm).eq("check_date", mt.date).eq("kind", mt.kind);
   if (mt.kind==="C") q = q.eq("lot", MT_LOT[mt.pen] || mt.pen);
   const { data, error } = await q; if (error || !data?.length) return;
   const d = mtDraft(); let n = 0;
-  data.forEach(x=>{ if (d.rows[x.cow_id]) return; n++;
+  const txDone = x => ({ sel:x.review_jc ? ["revisar"] : [], q:[], note:"", done:true, at:mt.date });
+  data.forEach(x=>{ const r = d.rows[x.cow_id];
+    // vaca que ya estaba en este celular (ej. Felipe la anotó y Nataly formuló en el suyo, Juan 16/12/2026): se trae el tratamiento
+    if (r){
+      if (x.treatment && (!r.txp?.done || r.tx!==x.treatment)){ r.tx = x.treatment; r.txp = { ...(r.txp || {}), ...txDone(x), sel:r.txp?.done ? r.txp.sel : txDone(x).sel }; n++; }
+      return; }
+    n++;
     d.rows[x.cow_id] = { ai:x.ai || "0", ad:x.ad || "0", pi:x.pi || "0", pd:x.pd || "0", obs:x.observation || "", tx:x.treatment || "", up:true, other:true,
-      ...(x.treatment ? { txp:{ sel:x.review_jc ? ["revisar"] : [], q:[], note:"", done:true, at:mt.date } } : {}) }; });
+      ...(x.treatment ? { txp:txDone(x) } : {}) }; });
   if (!n) return;
   mtSave(d); if (mtKey()===k && location.hash==="#mastitis/chequeo") mtRender();
 }
@@ -9683,10 +9980,42 @@ let mtSwiped = 0;
 
 // sin vaca: las que salieron con mastitis (grado 1 a 4) el último mes
 const mastTopBtns = () => (canDo("mastitis_registrar") ? `<a class="btn" href="#mastitis/chequeo" style="display:block;text-align:center;text-decoration:none;margin-bottom:8px">✍️ Registrar chequeo o revisión</a>` : "")
-  + `<a class="btn ghost" href="#mastitis/cultivos" style="display:block;text-align:center;text-decoration:none;margin-bottom:12px">🧫 Resultados de cultivo</a><div id="mastJC"></div>`;
+  + (window.MKC ? `<div style="height:4px"></div>` : `<a class="btn ghost" href="#mastitis/cultivos" style="display:block;text-align:center;text-decoration:none;margin-bottom:12px">🧫 Resultados de cultivo</a>`) + `<div id="mastJC"></div>`;   // Clientes: sin cultivos por ahora (Juan 16/12/2026)
+// 📊 Pezones sanos del último chequeo por hato (Juan 16/12/2026): solo Admin Principal y gerentes (seeSex), arriba en Mastitis,
+// sin entrar a registrar. Sale de mastitis_checks (se guarda al subir cada chequeo): sanos = evaluados − afectados (grado 1–4),
+// evaluados = 4 × vacas − pezones perdidos. Flecha = cambio contra el chequeo anterior del mismo hato.
+const mastDashOk = () => seeSex();
+async function mastDashHtml(){
+  if (!mastDashOk() || !navigator.onLine) return "";
+  const { data, error } = await sb.from("mastitis_checks").select("farm_id,lot,check_date,cows,lost,g1,g2,g3,g4")
+    .gte("check_date", addDays(today(), -180)).order("check_date", { ascending:false });
+  if (error || !data?.length) return "";
+  const st = x => { const ev = 4 * (+x.cows || 0) - (+x.lost || 0), af = (+x.g1 || 0) + (+x.g2 || 0) + (+x.g3 || 0) + (+x.g4 || 0);
+    return { ev, af, ok:ev - af, p:ev ? 100 * (ev - af) / ev : null }; };
+  const by = {}; data.forEach(x=>{ (by[`${x.farm_id}|${x.lot}`] ||= []).push(x); });
+  const lots = Object.values(by).map(xs=>({ last:xs[0], prev:xs[1], s:st(xs[0]), s0:xs[1] ? st(xs[1]) : null }));
+  const farms = [...new Set(lots.map(l=>l.last.farm_id))].sort((a, b)=>a - b);
+  const col = p => p==null ? "var(--muted)" : p >= 95 ? "var(--s0)" : p >= 90 ? "var(--s2)" : "var(--s4)";
+  const pc = p => p==null ? "—" : `${(Math.round(p * 10) / 10).toLocaleString("es-CO")}%`;
+  const row = l => { const d = l.s0?.p!=null && l.s.p!=null ? l.s.p - l.s0.p : null, old = days(l.last.check_date, today());
+    return `<div style="padding:8px 0;border-top:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+        <b style="font-size:16px">${esc(l.last.lot)}</b>
+        <span><b style="font-size:22px;color:${col(l.s.p)}">${pc(l.s.p)}</b>${d==null ? "" : ` <span class="sub" style="color:${d >= 0 ? "var(--s0)" : "var(--s4)"}">${d >= 0 ? "▲" : "▼"} ${(Math.round(Math.abs(d) * 10) / 10).toLocaleString("es-CO")}</span>`}</span></div>
+      <div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:4px 0"><div style="height:100%;width:${Math.max(0, Math.min(100, l.s.p || 0))}%;background:${col(l.s.p)}"></div></div>
+      <div class="sub">${fmt(l.last.check_date)}${old > 14 ? ` <b style="color:var(--s3)">(hace ${old} d)</b>` : ""} · ${l.last.cows} vacas · ${l.s.ok} de ${l.s.ev} pezones sanos${+l.last.lost ? ` · ${l.last.lost} perdidos` : ""}
+        · grado 1: ${+l.last.g1 || 0} · 2: ${+l.last.g2 || 0} · 3: ${+l.last.g3 || 0} · 4: ${+l.last.g4 || 0}${l.s0?.p!=null ? ` · antes ${pc(l.s0.p)} (${fmt(l.prev.check_date)})` : ""}</div></div>`; };
+  return `<div class="card"><b>📊 Pezones sanos · último chequeo por hato</b>
+    <div class="sub">Verde ≥ 95 % · amarillo 90–95 % · rojo &lt; 90 %. La flecha compara con el chequeo anterior del hato.</div>
+    ${farms.map(f=>{ const ls = lots.filter(l=>l.last.farm_id===f).sort((a, b)=>byNum(a.last.lot, b.last.lot));
+      const ev = ls.reduce((a, l)=>a + l.s.ev, 0), ok = ls.reduce((a, l)=>a + l.s.ok, 0);
+      return `<div class="ckpen" style="display:flex;justify-content:space-between;margin-top:8px"><span>${esc(farmName(f))}</span><span style="color:${col(ev ? 100 * ok / ev : null)}">${pc(ev ? 100 * ok / ev : null)}</span></div>${ls.map(row).join("")}`; }).join("")}
+  </div>`;
+}
+async function mastDash(){ const b = $("mastDash"); if (b) b.innerHTML = await mastDashHtml(); }
 async function loadMastWatch(){
   $("mq").value = "";
-  if (!canSee("mastitis_vigilar")){ $("mastBody").innerHTML = mastTopBtns() + `<div class="card"><div class="empty">Escribe el número de la vaca</div></div>`; return; }
+  if (!canSee("mastitis_vigilar")){ $("mastBody").innerHTML = `<div id="mastDash"></div>` + mastTopBtns() + `<div class="card"><div class="empty">Escribe el número de la vaca</div></div>`; mastDash(); return; }
   $("mastBody").innerHTML = `<div class="card"><div class="empty">Cargando…</div></div>`;
   const since = addDays(today(), -30);
   const { data, error } = await sb.from("cow_mastitis").select("cow_id,check_date,kind,lot,ai,ad,pi,pd,observation").gte("check_date", since).order("check_date");
@@ -9698,7 +10027,7 @@ async function loadMastWatch(){
   const watch = Object.values(by).map(xs=>({ ...xs[xs.length - 1], n:xs.length, w:Math.max(...xs.map(worst)) }))
     .sort((a, b)=>b.w - a.w || byNum(a.cow_id, b.cow_id));
   const lots = [...new Set(watch.map(x=>x.lot || "—"))].sort(byNum);
-  $("mastBody").innerHTML = mastTopBtns()
+  $("mastBody").innerHTML = `<div id="mastDash"></div>` + mastTopBtns()
     + hsApplyHtml(txs, today(), { title:"💉 En tratamiento", farms:true })
     + `<div class="card"><b>Vacas a vigilar (${watch.length})</b>
       <div class="sub">Las que salieron con mastitis (grado 1 a 4) en el último mes · desde ${fmt(since)} · se ve su último registro con mastitis${inTx.size ? " · las que están en tratamiento pasan aquí cuando se marca el tratamiento realizado" : ""}</div>
@@ -9707,6 +10036,7 @@ async function loadMastWatch(){
         <div class="list">${watch.filter(x=>(x.lot||"—")===l).map(x=>`<a class="chip" href="#mastitis/${encodeURIComponent(x.cow_id)}" style="text-decoration:none;display:inline-flex;gap:6px;align-items:center">
           <b>${esc(x.cow_id)}</b>${udder(x)}<span class="sub">${fmt(x.check_date)}${x.n > 1 ? ` · ${x.n} veces` : ""}</span></a>`).join("")}</div>`).join("") || `<div class="empty">Ninguna vaca con mastitis en el último mes 👍</div>`}
     </div>`;
+  mastDash();
   const jc = $("mastJC"); if (jc) jc.innerHTML = await mastJCHtml();
 }
 
@@ -10359,7 +10689,7 @@ async function nextCalfIds(){
   if (!navigator.onLine) return jget("nextCalf", {});
   // las dos fincas llevan una sola numeración: Supabase mira ambas aunque el usuario solo vea la suya
   const { data:nx, error:ne } = await sb.rpc("next_calf_ids");
-  if (!ne && nx){ const out = { num:nx.num || "", gyr:nx.gyr || "" }; jset("nextCalf", out); return out; }
+  if (!ne && nx){ const out = { num:nx.num || "", nums:nx.nums || null, gyr:nx.gyr || "" }; jset("nextCalf", out); return out; }
   const { data } = await sb.from("cows").select("id,birth_date").gte("birth_date", addDays(today(), -365)).order("birth_date", { ascending:false }).limit(2000);
   const nums = (data||[]).map(r=>r.id).filter(i=>/^\d+$/.test(i)).map(Number);
   const g = (data||[]).find(r=>/^G\d{3}$/.test(r.id));
@@ -10398,7 +10728,7 @@ async function openCalving(ev){
   if (cvc.auto!==false && cvc.start){
     const { data:fc } = await sb.from("cows").select("id").eq("farm_id", c.farm_id).gte("birth_date", addDays(today(), -730)).limit(3000);
     const mx = Math.max(0, ...(fc || []).map(x=>x.id).filter(i=>/^\d+$/.test(i)).map(Number));
-    next = { ...next, num:String(Math.max(+cvc.start, mx + 1)) };
+    next = { ...next, num:String(Math.max(+cvc.start, mx + 1)), nums:null };
   }
   const calfBox = i => { const k = (x.calves||[])[i] || {};
     return `<div class="calf" data-i="${i}" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px">
@@ -10456,7 +10786,7 @@ async function openCalving(ev){
       const all = [...box.querySelectorAll(".calf")].map(x=>+x.dataset.i);
       const males = all.filter(j=>f["sex"+j].value==="M"), fems = all.filter(j=>f["sex"+j].value!=="M");
       // hembra: siguiente número de la secuencia de las dos fincas (gemelas: el siguiente); macho: M-vaca-lactación
-      const auto = cvc.auto===false ? "" : male ? maleId(males.indexOf(i)) : next.num ? String(+next.num + fems.indexOf(i)) : "";   // manual: sin número sugerido
+      const auto = cvc.auto===false ? "" : male ? maleId(males.indexOf(i)) : next.nums?.[fems.indexOf(i)] || (next.num ? String(+next.num + fems.indexOf(i)) : "");   // manual: sin número sugerido
       if (!ev && (inp.dataset.auto || !inp.value) && auto){ inp.value = auto; inp.dataset.auto = "1"; }
       const sug = el.querySelector(".cvsug");
       sug.innerHTML = male || !next.gyr ? "" : `¿Es Gyr? <button type="button" class="chip" data-cvid="${esc(next.gyr)}">${esc(next.gyr)}</button>`;

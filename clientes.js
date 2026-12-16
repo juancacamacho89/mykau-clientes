@@ -13,7 +13,7 @@
   const ID_TABLES = ["cows", "cow_merit"];           // tablas/vistas donde "id" es el ID de la vaca (cow_merit: índice de Vida productiva)
   // tablas que se filtran por finca cuando el usuario tiene varios clientes
   const FARM_TABLES = ["user_farm_access", "farm_lists", "farm_settings", "daily_milk", "lot_feed", "cow_plans",
-    "treatments_cow", "repro_checks", "app_event_log", "cow_pen_history", "cows", "semen_tanks", "semen_stock"];
+    "treatments_cow", "repro_checks", "cow_mastitis", "mastitis_checks", "app_event_log", "cow_pen_history", "cows", "semen_tanks", "semen_stock"];
   // módulos que SÍ se ven en la app de clientes (permisos de app_profiles)
   const ALLOW = new Set(["chequeo", "chequeo_tratamientos", "chequeo_resultados",
     "pesaje_registrar", "pesaje_totales", "diaria_registrar", "diaria_totales", "diaria_resumen",
@@ -24,7 +24,9 @@
     // 26/11/2026: Suplementación (ración de concentrado por finca en ☰ Configuración → Ración; tabla cow_concentrate en 07_modulos_clientes.sql)
     "racion_ver", "racion_registrar",
     // 30/11/2026: Toros y semen (inventario por termo; el servicio descuenta la pajilla: SQL/clientes/14_semen_clientes.sql)
-    "toros_ver", "toros_registrar"]);
+    "toros_ver", "toros_registrar",
+    // 16/12/2026: Mastitis (solo chequeo y formular tratamientos, sin inventario; SQL/clientes/23_mastitis_clientes.sql)
+    "mastitis_vigilar", "mastitis_registrar", "mastitis_historial"]);
   // módulos que solo ve Juan (Admin Principal) hasta que él los prenda a un perfil en ☰ Usuarios y permisos
   // (sin el "permiso parecido" de Mykau: el perfil tiene que tener ESE permiso). 26/11/2026: Suplementación
   const EXPLICIT = new Set(["racion_ver", "racion_registrar"]);
@@ -35,7 +37,7 @@
   const MODS = [["chequeo", "🩺 Chequeo repro", /^chequeo/], ["pesaje", "🥛 Pesaje de leche", /^pesaje_/], ["diaria", "🥛 Leche diaria", /^diaria_/],
     ["racion", "🌾 Suplementación", /^racion_/], ["listas", "📋 Listas de trabajo", /^listas_ver$/], ["generador", "🧾 Generador de listas", /^generador_ver$/],
     ["pesot", "⚖️ Pesaje terneras", /^pesot_/], ["reporte", "📊 Reportes", /^(reporte_ver|produccion_ver)$/], ["registros", "🗂️ Registros", /^registros_ver$/],
-    ["toros", "🐂 Toros y semen", /^toros_/]];
+    ["toros", "🐂 Toros y semen", /^toros_/], ["mastitis", "🩺 Mastitis", /^mastitis_/]];
   let modsOf = {};                                     // cliente → { módulo: false }
   const modOf = k => (MODS.find(m => m[2].test(k)) || [])[0];
   const modOff = k => { const m = modOf(k); return !!m && (modsOf[MKC.client] || {})[m] === false; };
@@ -55,6 +57,7 @@
     clients: [],                                       // clientes a los que entra este usuario
     farmClient: {},                                    // finca → cliente
     clientName: {},                                    // cliente → nombre (clients.name)
+    abc: MKLS.getItem("kbLetters") === "1",   // el cliente tiene vacas con letras en el número → botón ABC en los buscadores
     ok: k => !DENY.has(k) && (ALLOW.has(k) || /^vacas_/.test(k)) && (!EXPLICIT.has(k) || mkcExplicit(k)) && (isBoss() || !modOff(k)),
   };
 
@@ -78,6 +81,13 @@
         if (!MKC.clients.includes(MKC.client)) MKC.client = MKC.clients[0] || "";
         MKLS.setItem("mkClient", MKC.client);
         drawPicker(); drawFarmBox();
+        // ¿alguna vaca del cliente tiene letras en el número (ej. A01, 208-A)? → botón ABC en todos los buscadores (Juan 16/12/2026)
+        if (MKC.client && navigator.onLine)
+          realFetch(window.APP_CONFIG.SUPABASE_URL + "/rest/v1/cows?select=id&limit=1&id=" + encodeURIComponent("match.^" + MKC.client + ".*[A-Za-z]"), { headers: h })
+            .then(r => r.ok ? r.json() : null)
+            .then(j => { if (!Array.isArray(j)) return; MKC.abc = j.length > 0; MKLS.setItem("kbLetters", MKC.abc ? "1" : "0");
+              try { MKC.kbSync && MKC.kbSync(); } catch (e) {} })
+            .catch(() => {});
         return MKC;
       })
       .catch(() => { mapPromise = null; return MKC; });
@@ -108,6 +118,9 @@
     if ((op === "like" || op === "ilike") && /^[%*]/.test(rest)) return val;   // búsqueda "contiene": se deja igual
     return `${not}${op}.${add(rest)}`;
   }
+  // mastitis: la llave "app:<vaca>|fecha|tipo" lleva el código del cliente (app:CRojas540|…) para que dos clientes con el
+  // mismo número de vaca no se pisen (Juan 16/12/2026)
+  const mkNk = v => /^app:/.test(v) ? "app:" + add(v.slice(4)) : v;
   function fixOr(val) {   // or=(cow_id.eq.404,...)
     return val.replace(/\b(cow_id|dam)\.(eq|neq)\.([^,()]+)/g, (_, k, op, v) => `${k}.${op}.${add(v)}`)
               .replace(/\b(cow_id|dam)\.in\.\(([^)]*)\)/g, (_, k, l) => `${k}.in.(${l.split(",").map(x => add(x.replace(/"/g, ""))).join(",")})`);
@@ -119,6 +132,7 @@
     const o = { ...obj };
     for (const k of COW_KEYS) if (k in o && o[k] != null) o[k] = add(o[k]);
     if (table === "cows" && o.id != null) o.id = add(o.id);
+    if (table === "cow_mastitis" && typeof o.natural_key === "string") o.natural_key = mkNk(o.natural_key);
     if (rpc) for (const k of RPC_KEYS) if (k in o && o[k] != null) o[k] = add(o[k]);
     return o;
   }
@@ -179,6 +193,7 @@
     const sp = url.searchParams, out = new URLSearchParams();
     for (const [k, v] of sp) {
       if (COW_KEYS.includes(k) || (k === "id" && ID_TABLES.includes(table))) out.append(k, fixFilter(v));
+      else if (k === "natural_key" && table === "cow_mastitis" && /^eq\.app:/.test(v)) out.append(k, "eq." + mkNk(v.slice(3)));
       else if (k === "or" || k === "and") out.append(k, fixOr(v));
       else out.append(k, v);
     }
