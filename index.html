@@ -40,8 +40,8 @@
 <meta name="apple-mobile-web-app-title" content="Mykau">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="config.js?v=202612161718"></script>
-<script src="clientes.js?v=202612161718"></script>
+<script src="config.js?v=202612291839"></script>
+<script src="clientes.js?v=202612291839"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* menú lateral ☰ */
@@ -197,6 +197,7 @@ svg text{fill:var(--muted);font-size:11px}
 .ckdisp{font-size:40px;font-weight:800;text-align:center;letter-spacing:2px;padding:6px;border-bottom:2px solid var(--line);min-height:62px}
 .cksug{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0;min-height:42px}
 .idrow{display:flex;gap:6px;align-items:stretch}.idrow input{flex:1;min-width:0}
+.kbwide{grid-template-columns:1fr auto!important}.kbwide>:first-child{grid-column:1/-1}
 .kbabc{flex:0 0 auto;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:0 12px;font-weight:800;font-size:14px;cursor:pointer}
 .cksug button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:8px 12px;font-size:16px;cursor:pointer}
 .ckpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
@@ -251,6 +252,13 @@ details.lac td{padding:6px 8px}
 .ev{font-weight:700;white-space:nowrap}
 .ok{color:var(--s0);font-weight:700}
 .hscard{border-top:1px solid var(--line);padding:10px 2px}
+.uptbl{width:100%;border-collapse:collapse;font-size:14px}.uptbl th{text-align:left;font-size:12px;color:var(--muted);padding:6px 4px;border-bottom:1px solid var(--line)}
+.uptbl td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:middle}.uptbl tr.off td{opacity:.5}.uptbl .sub{font-size:12px}
+.uptbl .upnm{max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.swt{position:relative;display:inline-block;width:42px;height:24px;flex:none}.swt input{opacity:0;width:0;height:0}
+.swt span{position:absolute;inset:0;background:#b9c0c8;border-radius:24px;transition:.2s;cursor:pointer}
+.swt span:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.swt input:checked+span{background:var(--s0)}.swt input:checked+span:before{transform:translateX(18px)}.swt input:disabled+span{cursor:not-allowed;opacity:.5}
 .hsret{margin-top:4px;color:var(--s4);font-weight:700;font-size:14px}
 .hsform label{display:block;font-size:13px;color:var(--muted);font-weight:600;margin:12px 0 4px}
 .hsform .chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -508,6 +516,7 @@ details.lac td{padding:6px 8px}
       </div>
       <div id="usReg" class="hidden"></div>
       <div id="usSug" class="hidden"></div>
+      <div id="usDash" class="hidden"></div>
       <div class="card usHistOnly">
         <b>Terneras a vigilar</b>
         <div class="sub">Score ≥ 2 en la última sesión</div>
@@ -845,6 +854,8 @@ function kbSync(){
     if (b.textContent !== tx) b.textContent = tx;
     if (b.style.display !== ds) b.style.display = ds;
     const im = abc ? "text" : KB_IDS[id]; if (el.inputMode !== im) el.inputMode = im;
+    // con el botón ABC el número del animal va en toda la fila y el peso abajo (Pesaje de terneras · Juan 16/12/2026)
+    const g = el.closest("[data-kbgrid]"); if (g && g.classList.contains("kbwide") !== kbLetters()) g.classList.toggle("kbwide", kbLetters());
   }
 }
 if (window.MKC){ MKC.kbSync = kbSync;
@@ -1161,7 +1172,10 @@ const noSex = r => r == null || viewSex() ? r : String(r).replace(/^(cargad[ao])
 async function loadRole(){
   if (!navigator.onLine) return;
   const email = (await sb.auth.getUser().catch(()=>({data:{}}))).data?.user?.email?.toLowerCase();
-  const { data, error } = await sb.from("app_users").select("name,profile,app_profiles(perms)").eq("email", email).maybeSingle();
+  const { data, error } = await sb.from("app_users").select("*,app_profiles(perms)").eq("email", email).maybeSingle();
+  if (!error && data?.active===false){   // usuario desactivado (Juan 17/12/2026): se cierra la sesión
+    alert("Tu usuario está desactivado en Mykau. Si es un error, habla con el administrador.");
+    await sb.auth.signOut().catch(()=>{}); location.reload(); return; }
   if (!error && data?.app_profiles){
     perms = data.app_profiles.perms || {}; myProfile = data.profile; store.set("myName", data.name || "");
   } else {
@@ -1280,7 +1294,7 @@ function setTab(tab){
   if (tab==="inicio") renderHome();
   $("tabVacas").classList.toggle("hidden", tab!=="vacas");
   $("tabTerneras").classList.toggle("hidden", tab!=="terneras");
-  if (tab==="terneras") usSetTab(usTab);
+  if (tab==="terneras") usSetTab(usTab); else if ($("usDash")?.dataset.on) usDashClose();   // no dejar el dashboard abierto
   $("tabTraslados").classList.toggle("hidden", tab!=="traslados");
   $("tabLeche").classList.toggle("hidden", tab!=="leche");
   if (tab==="leche") initMilk();
@@ -1401,12 +1415,19 @@ let up = { tab:"users", users:[], profiles:[], farms:[], prof:null, edit:null };
 async function initUsers(){
   if (!usMgr()){ $("upBody").innerHTML = `<div class="card"><div class="empty">Sin permiso.</div></div>`; return; }
   if (!navigator.onLine){ $("upBody").innerHTML = `<div class="card"><div class="empty">Necesita señal.</div></div>`; return; }
+  up.me = (await sb.auth.getUser().catch(()=>({data:{}}))).data?.user?.email?.toLowerCase() || "";
   await upLoad(); upRender();
 }
 async function upLoad(){
   const [u, p, f] = await Promise.all([sb.from("app_users").select("*").order("name"), sb.from("app_profiles").select("name,perms").order("name"), sb.from("farms").select("id,name,client").order("id")]);
   if (u.error){ $("upBody").innerHTML = `<div class="card"><div class="empty">No se pudo cargar (¿falta correr SQL/configuracion.sql?): ${esc(u.error.message)}</div></div>`; return; }
   up.users = u.data || []; up.profiles = p.data || []; up.farms = f.data || [];
+  // último ingreso y cuentas registradas sin perfil (SQL crear_perfiles_usuarios.sql 17/12/2026; si falta, se sigue sin eso)
+  const au = await sb.rpc("app_users_auth"); up.auth = Object.fromEntries((au.data || []).map(r=>[r.email, r]));
+  up.pending = (au.data || []).filter(r=>!r.has_profile).sort((a, b)=>(b.created_at || "").localeCompare(a.created_at || ""));
+  up.hasActive = up.users.some(x=>"active" in x);
+  // Mykau Clientes: por finca (con muchas fincas la lista es muy larga · Juan 17/12/2026)
+  if (up.farmF==null || (up.farmF!=="all" && !up.farms.some(x=>x.id===up.farmF))) up.farmF = window.MKC && up.farms.length > 1 ? up.farms[0].id : "all";
   if (!up.prof || !up.profiles.some(x=>x.name===up.prof)) up.prof = up.profiles.find(x=>x.name!=="Admin Principal")?.name || up.profiles[0]?.name;
 }
 const upFarmName = id => up.farms.find(f=>f.id===id)?.name || "Finca " + id;
@@ -1417,7 +1438,7 @@ function upRender(){
   const profOpts = cur => up.profiles.filter(p=>upCanTouch(p.name) || p.name===cur).map(p=>`<option ${p.name===cur ? "selected" : ""}>${esc(p.name)}</option>`).join("");
   if (up.tab==="users"){
     const e = up.edit;
-    const form = x => `<div class="card hsform" style="margin:6px 0">
+    const form = x => `<div class="card hsform" style="margin:6px 0"><b>${x._new ? "＋ Nuevo usuario" : "✏️ Editar " + esc(x.name || x.email)}</b>
       <label>Nombre</label><input id="upName" value="${esc(x.name || "")}">
       <label>Correo (el de la cuenta)</label><input id="upEmail" value="${esc(x.email || "")}" ${x._new ? "" : "disabled"} autocapitalize="none" inputmode="email">
       <label>Perfil</label><select id="upProf">${profOpts(x.profile)}</select>
@@ -1427,14 +1448,35 @@ function upRender(){
       <div class="btns"><button class="btn ghost" data-upcancel>Cancelar</button><button class="btn" data-upsave>Guardar</button></div>
       ${!x._new && upCanTouch(x.profile) ? `<button class="btn ghost" data-uppass style="margin-top:8px">🔑 Ponerle contraseña nueva</button>
         <div class="sub" style="margin-top:4px">Para cuando se le olvide: escribes una, se la dices y él la cambia en ☰ → 🔑 Cambiar mi contraseña. Si todavía no tiene cuenta, se le crea.</div>` : ""}</div>`;
-    $("upBody").innerHTML = tabs + `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><b>${up.users.length} usuarios</b>
-        ${e?._new ? "" : `<button class="btn ghost" data-upnew style="width:auto">＋ Nuevo usuario</button>`}</div>
-      ${e?._new ? form(e) : ""}
-      ${up.users.map(x=>e && !e._new && e.email===x.email ? form(e) : `<div class="hscard"><div class="row" style="justify-content:space-between;gap:8px;align-items:baseline">
-          <div><b>${esc(x.name || x.email)}</b> <span class="tag">${esc(x.profile)}</span><div class="sub">${esc(x.email)}${x.notes ? " · " + esc(x.notes) : ""}</div>
-            <div class="sub">${(x.farms || []).map(Number).map(upFarmName).map(esc).join(", ") || "sin finca"}</div></div>
-          ${upCanTouch(x.profile) ? `<button class="del" data-upedit="${esc(x.email)}" style="color:var(--accent)">editar</button>` : ""}</div></div>`).join("")}
-      <div class="sub" style="margin-top:8px">La cuenta (correo y contraseña) se crea en Supabase → Authentication. Al crearla, el acceso a sus fincas se asigna solo. El Admin Principal ve todas las fincas.</div></div>`;
+    // tabla de usuarios con filtro por finca y switch Activo (Juan 17/12/2026)
+    const allF = x => ["Admin Principal", "Administrador"].includes(x.profile);
+    const inFarm = x => up.farmF==="all" || (x.farms || []).map(Number).includes(up.farmF) || (x.profile==="Administrador");
+    const isOn = x => x.active!==false;
+    const list = up.users.filter(inFarm).sort((a, b)=>(isOn(b) - isOn(a)) || String(a.name || a.email).localeCompare(String(b.name || b.email)));
+    const nOn = list.filter(isOn).length, nOff = list.length - nOn;
+    const myEmail = up.me || "";
+    const ago = d => { if (!d) return "nunca"; const n = days(d.slice(0, 10), today()); return n<=0 ? "hoy" : n===1 ? "ayer" : n < 60 ? `hace ${n} d` : fmt(d.slice(0, 10)); };
+    const fTxt = x => allF(x) ? "Todas" : (x.farms || []).map(Number).map(upFarmName).map(esc).join(", ") || "sin finca";
+    const row = x => `<tr class="${isOn(x) ? "" : "off"}" data-uprow="${esc(((x.name || "") + " " + x.email + " " + x.profile).toLowerCase())}">
+        <td class="upnm"><b>${esc(x.name || x.email)}</b><div class="sub">${esc(x.email)}${x.notes ? " · " + esc(x.notes) : ""}</div></td>
+        <td><span class="tag" style="margin:0">${esc(x.profile)}</span>${up.farmF==="all" ? `<div class="sub">${fTxt(x)}</div>` : ""}</td>
+        <td class="sub" title="Último ingreso a la app">${up.auth?.[x.email] ? ago(up.auth[x.email].last_sign_in_at) : "—"}</td>
+        <td style="text-align:center">${up.hasActive ? `<label class="swt" title="${isOn(x) ? "Activo: tocar para desactivar" : "Inactivo: tocar para activar"}"><input type="checkbox" data-upact="${esc(x.email)}" ${isOn(x) ? "checked" : ""} ${upCanTouch(x.profile) && x.email!==myEmail ? "" : "disabled"}><span></span></label>` : ""}</td>
+        <td style="text-align:right">${upCanTouch(x.profile) ? `<button class="del" data-upedit="${esc(x.email)}" style="color:var(--accent)" title="Editar">✏️</button>` : ""}</td></tr>`;
+    const pend = (up.pending || []);
+    $("upBody").innerHTML = tabs + (e ? form(e) : "") + `<div class="card">
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+        <select id="upFarmF" style="flex:1;min-width:140px">${up.farms.length > 1 || !window.MKC ? `<option value="all" ${up.farmF==="all" ? "selected" : ""}>Todas las fincas</option>` : ""}${up.farms.map(f=>`<option value="${f.id}" ${up.farmF===f.id ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</select>
+        ${e ? "" : `<button class="btn ghost" data-upnew style="width:auto">＋ Nuevo</button>`}</div>
+      <input id="upQ" placeholder="🔎 Buscar por nombre, correo o perfil" style="margin-top:8px">
+      <div class="sub" style="margin:8px 0 2px"><b>${nOn}</b> activos${nOff ? ` · <b>${nOff}</b> inactivos` : ""}${up.hasActive ? "" : ` · <span style="color:var(--s4)">para activar/desactivar falta correr SQL/crear_perfiles_usuarios.sql (parte 17/12)</span>`}</div>
+      <div style="overflow-x:auto"><table class="uptbl"><thead><tr><th>Nombre</th><th>Perfil</th><th>Último ingreso</th><th style="text-align:center">Activo</th><th></th></tr></thead>
+        <tbody>${list.map(row).join("") || `<tr><td colspan="5" class="sub">Nadie en esta finca.</td></tr>`}</tbody></table></div>
+      <div class="sub" style="margin-top:8px">Inactivo = no puede entrar a la app ni le llegan avisos; lo que registró se conserva. Se puede volver a activar.</div></div>
+      ${pend.length ? `<div class="card"><b>📥 Cuentas registradas sin perfil (${pend.length})</b><div class="sub">Crearon cuenta pero aún no tienen perfil ni finca: no ven nada hasta que las agregues.</div>
+        <table class="uptbl" style="margin-top:6px"><tbody>${pend.map(r=>`<tr><td class="upnm">${esc(r.email)}<div class="sub">registrada ${ago(r.created_at)}${r.last_sign_in_at ? " · último ingreso " + ago(r.last_sign_in_at) : ""}</div></td>
+          <td style="text-align:right"><button class="btn ghost" data-upadd="${esc(r.email)}" style="width:auto;padding:6px 10px">＋ Agregar</button></td></tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="card"><div class="sub">La cuenta (correo y contraseña) se crea en Supabase → Authentication, o con 🔑 en ✏️ Editar. Al crearla, el acceso a sus fincas se asigna solo. El Admin Principal ve todas las fincas.</div></div>`;
     return;
   }
   const P = up.profiles.find(x=>x.name===up.prof) || { perms:{} }, ro = !upCanTouch(P.name);
@@ -1455,11 +1497,32 @@ $("upBody").addEventListener("change", e=>{
   if (t.name==="upT"){ up.tab = t.value; up.edit = null; return upRender(); }
   if (t.id==="upProfSel"){ up.prof = t.value; return upRender(); }
   if (t.dataset.upperm){ const P = up.profiles.find(x=>x.name===up.prof); P.perms = { ...(P.perms || {}), [t.dataset.upperm]:t.value }; P._dirty = true; }
+  if (t.id==="upFarmF"){ up.farmF = t.value==="all" ? "all" : +t.value; return upRender(); }
+  if (t.dataset.upact) return upSetActive(t);
 });
+$("upBody").addEventListener("input", e=>{   // buscar sin volver a dibujar (no se pierde el teclado)
+  if (e.target.id!=="upQ") return;
+  const s = e.target.value.trim().toLowerCase();
+  $("upBody").querySelectorAll("[data-uprow]").forEach(tr=>{ tr.style.display = !s || tr.dataset.uprow.includes(s) ? "" : "none"; });
+});
+// switch Activo: desactivar = sin fincas, no puede entrar, sin avisos (sync_app_users); se conserva lo que registró (Juan 17/12/2026)
+async function upSetActive(inp){
+  const x = up.users.find(u=>u.email===inp.dataset.upact), on = inp.checked;
+  if (!x) return;
+  if (!navigator.onLine){ inp.checked = !on; return toast("Necesitas señal"); }
+  if (!on && !confirm(`¿Desactivar a ${x.name || x.email}?\n\nNo podrá volver a entrar a Mykau ni le llegarán avisos. Todo lo que registró se conserva y lo puedes activar de nuevo.`)){ inp.checked = true; return; }
+  inp.disabled = true;
+  const { error } = await sb.from("app_users").update({ active:on, deactivated_at:on ? null : new Date().toISOString(), updated_at:new Date().toISOString() }).eq("email", x.email);
+  if (!error) await sb.rpc("app_users_sync");
+  inp.disabled = false;
+  if (error){ inp.checked = !on; return toast(/row-level|permission/i.test(error.message) ? "Sin permiso para esto." : "No se pudo: " + error.message); }
+  toast(`${x.name || x.email} ${on ? "activado ✓" : "desactivado ✓"}`); await upLoad(); upRender();
+}
 $("upBody").addEventListener("click", async e=>{
   const t = e.target, q = a => t.closest(`[${a}]`)?.getAttribute(a);
-  if (t.closest("[data-upnew]")){ up.edit = { _new:true, name:"", email:"", profile:up.profiles.find(p=>p.name!=="Admin Principal")?.name, farms:[], notes:"" }; return upRender(); }
-  if (q("data-upedit")){ const x = up.users.find(u=>u.email===q("data-upedit")); up.edit = { ...x, farms:[...(x.farms || [])] }; return upRender(); }
+  if (t.closest("[data-upnew]") || q("data-upadd")){ up.edit = { _new:true, name:"", email:q("data-upadd") || "", profile:up.profiles.find(p=>p.name!=="Admin Principal")?.name,
+    farms:up.farmF!=="all" ? [up.farmF] : [], notes:"" }; window.scrollTo(0, 0); return upRender(); }
+  if (q("data-upedit")){ const x = up.users.find(u=>u.email===q("data-upedit")); up.edit = { ...x, farms:[...(x.farms || [])] }; window.scrollTo(0, 0); return upRender(); }
   if (t.closest("[data-upcancel]")){ up.edit = null; return upRender(); }
   if (t.closest("[data-uppass]")){   // 🔑 contraseña nueva para quien la olvidó (función admin-set-password; Juan 30/11/2026)
     const x = up.edit, pw = (prompt(`Contraseña nueva para ${x.name || x.email} (mínimo 6):`) || "").trim(); if (!pw) return;
@@ -1586,7 +1649,7 @@ function cfRenderAll(){
     ${window.MKC && isMain() && F.client ? (()=>{ const cl = (cf.clients || []).find(x=>x.code===F.client) || {}, m = cl.modules || {};
       return `<div class="card"><b>🧩 Módulos de ${esc(cl.name || F.client)}</b><div class="sub">Para todas las fincas de este cliente. Apagado = la gente del cliente no lo ve (tú sí, con la marca "apagado"). Mis vacas siempre está prendido.</div>
         ${MKC.MODS.map(([k, t])=>`<label style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);color:var(--ink)">
-          <input type="checkbox" data-cfmod="${k}" ${m[k]!==false ? "checked" : ""} style="width:22px;height:22px">${esc(t)}</label>`).join("")}</div>`; })() : ""}
+          <input type="checkbox" data-cfmod="${k}" ${((MKC.DEF_OFF || []).includes(k) ? m[k]===true : m[k]!==false) ? "checked" : ""} style="width:22px;height:22px">${esc(t)}</label>`).join("")}</div>`; })() : ""}
     ${sec("lotes", "🏷️ Hato, lotes e inseminadores", CF_LISTS.map(listBox).join("") + `<div class="sub" style="margin-top:8px">Los cambios de lotes se guardan al tocar ＋ o ✕.</div>`)}
     ${sec("tanques", "🥛 Tanques de leche", `<div class="sub">Los tanques donde se toma la temperatura (Reporte de ganadería).</div>
       ${(d.tanks || []).map((t, i)=>`<div class="row" style="gap:6px;margin-top:6px"><input data-cftank="${i}" value="${esc(t)}" style="flex:1"><button class="lnk" data-cftankdel="${i}" style="color:var(--s4)">✕</button></div>`).join("")}
@@ -1816,10 +1879,34 @@ async function wxLatest(farm){
   if (o.error) return wx;
   if (!o.data?.length){ if (!farm) jset("climaLast", null); return null; }
   const f = o.data[0].farm_id;
-  const d = await sb.from("weather_daily").select("farm_id,day,rain_mm,temp_min,temp_max").eq("farm_id", f).gte("day", wxLocalDay(Date.now() - 6*864e5));
-  wx = { obs:o.data[0], days:d.data || [] };
+  const [d, rr] = await Promise.all([
+    sb.from("weather_daily").select("farm_id,day,rain_mm,temp_min,temp_max").eq("farm_id", f).gte("day", wxLocalDay(Date.now() - 6*864e5)),
+    sb.rpc("weather_rain_outlook", { p_farm:f })]);
+  wx = { obs:o.data[0], days:d.data || [], rain:rr.data?.ok ? rr.data : null };
   jset("climaLast", wx);
   return wx;
+}
+// indicador de lluvia (función weather_rain_outlook en la base): 0–100 → Baja / Posible / Probable / Muy probable
+const WX_RAIN_COL = { "Baja":"var(--s0)", "Posible":"var(--s2)", "Probable":"var(--s3)", "Muy probable":"var(--s5)" };
+function wxRainLine(r){
+  if (!r) return "";
+  if (r.raining) return `<div style="margin-top:12px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb, var(--s4) 12%, transparent)">
+    🌧️ <b>Lloviendo ahora</b> <span class="sub">· ${wxNum(r.rain_rate)} mm/h</span></div>`;
+  const c = WX_RAIN_COL[r.level] || "var(--muted)";
+  return `<div style="margin-top:12px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb, ${c} 12%, transparent);display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <span>☔ Lluvia próximas horas: <b style="color:${c}">${esc(r.level)}</b></span><span class="sub">${r.score}/100</span></div>`;
+}
+function wxRainHtml(r){
+  if (!r) return "";
+  const c = r.raining ? "var(--s4)" : WX_RAIN_COL[r.level] || "var(--muted)";
+  return `<div class="card" style="margin:14px 0 0;border-left:4px solid ${c}">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>☔ Pronóstico de lluvia (próximas 1–3 h)</b><span class="sub">${r.score}/100</span></div>
+    <div style="font-size:22px;font-weight:700;color:${c};margin-top:6px">${r.raining ? "Lloviendo ahora" : esc(r.level)}</div>
+    <div style="height:8px;border-radius:4px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:${r.score}%;background:${c}"></div></div>
+    ${(r.factors || []).map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:14px">
+      <div style="min-width:0"><b>${esc(x.label)}</b><div class="sub" style="font-size:12px">${esc(x.value)}</div></div>
+      <b style="flex:none;color:${x.pts>0 ? c : "var(--muted)"}">${x.pts>0 ? "+" : ""}${x.pts}</b></div>`).join("")}
+    <div class="sub" style="margin-top:10px;font-size:12px">Compara la presión, la humedad, la temperatura y el sol con lo normal a esta misma hora en los últimos 7 días${r.base_days < 7 ? ` (por ahora ${r.base_days} ${r.base_days==1 ? "día" : "días"} de historia: se vuelve más preciso con el tiempo)` : ""}. Es una guía, no un pronóstico oficial.</div></div>`;
 }
 function wxNowHtml(wx, link){
   const o = wx.obs, t = wx.days.find(x=>x.day===today()) || {}, rain7 = wx.days.reduce((s, x)=>s + (+x.rain_mm || 0), 0);
@@ -1837,6 +1924,7 @@ function wxNowHtml(wx, link){
       <div>💨 <b>${wxNum(o.wind_kmh, 0)} km/h${+o.wind_kmh>0 ? " " + wxDir(o.wind_dir) : ""}</b><span>ráfaga ${wxNum(o.gust_kmh, 0)} km/h</span></div>
       <div>🐄 <b style="color:${thCol}">ITH ${wxNum(o.thi)}</b><span>${thTxt}</span></div>
     </div>
+    ${link ? wxRainLine(wx.rain) : ""}
     ${o.batt_ok===false ? `<div class="sub" style="color:var(--s4);margin-top:8px">🔋 Cambiar las pilas de la estación</div>` : ""}
     ${link ? `<div class="sub" style="text-align:right;margin-top:8px;color:var(--accent)">Ver historial y gráficas ›</div>` : ""}</div>`;
 }
@@ -1905,7 +1993,7 @@ async function wxRender(){
   body.innerHTML = farmSel + `<div id="wxNow"></div><div class="card" style="margin-top:14px">
     <div class="wxseg">${WX_PERS.map(([k, l])=>`<button data-wxper="${k}" class="${k===per ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="wxPer"><div class="empty">Cargando…</div></div></div>`;
-  wxLatest(farm).then(wx=>{ if ($("wxNow")) $("wxNow").innerHTML = wx ? wxNowHtml(wx) : ""; });
+  wxLatest(farm).then(wx=>{ if ($("wxNow")) $("wxNow").innerHTML = wx ? wxNowHtml(wx) + wxRainHtml(wx.rain) : ""; });
   const now = Date.now(), tok = wxS.tok = Math.random();
   let res;
   if (per==="24h"){
@@ -2327,7 +2415,10 @@ function renderCow(d){
   const curSv = cur?.services[cur.services.length-1];
   const curPr = cur?.fertile || curSv;
   // un servicio hecho en la app todavía no cambia el estado de Interherd: se muestra como Servida
-  const status = curSv?.source==="app" ? String(c.status||"").replace(/(^|\/)(Nc|Palp-|Vacía|Ca)(?=\/|$)/, "$1Ser") : c.status;
+  // …salvo que después de ese servicio haya un diagnóstico (ECO/DP negativa, ME o aborto): ahí manda el estado de la ficha (Vacía) (Juan 17/12/2026)
+  const dxAfterSv = curSv && events.some(e=>/^(ultrasound|preg_check|embryo_loss|abortion)$/.test(e.event_type)
+    && (e.event_date > curSv.event_date || (e.event_date===curSv.event_date && e.id > curSv.id)));
+  const status = curSv?.source==="app" && !dxAfterSv ? String(c.status||"").replace(/(^|\/)(Nc|Palp-|Vacía|Ca)(?=\/|$)/, "$1Ser") : c.status;
   // leche proyectada de la lactancia actual (igual que en Chequeo): 305 d y total hasta el secado esperado (si está preñada)
   const dryDate = /(^|\/)PR(\/|$)/.test(c.status||"") && curPr && lastCalv ? addDays(curPr.event_date, cGest(c.farm_id) - cDry(c.farm_id)) : null;
   const p305 = del!=null ? ck305({ milk:milk.map(m=>[m.test_date, +m.total_kg]) }, lastCalv, today(), dryDate ? days(lastCalv, dryDate) : null) : null;
@@ -5278,7 +5369,7 @@ function renderWeigh(focus){
   const lotNames = [...new Set(rows.map(grp))].sort();
   $("tnBody").innerHTML = `
     <div class="card hsform">
-      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end">
+      <div data-kbgrid style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end">
         <div><label style="margin-top:0">N° animal</label><input id="tnId" inputmode="decimal" autocapitalize="characters" autocomplete="off" style="font-size:24px;font-weight:800"></div>
         <div><label style="margin-top:0">Peso (kg)</label><input id="tnKg" inputmode="decimal" autocomplete="off" style="font-size:24px;font-weight:800"></div>
         <button class="btn" id="tnAdd" style="width:auto;font-size:22px;padding:12px 16px">＋</button>
@@ -11667,13 +11758,14 @@ async function ivBadge(){
 function renderInv(){
   const s = ivState, d = ivData, reg = ivCan();
   if (!d || d.err){ $("ivBody").innerHTML = `<div class="card"><div class="empty">${esc(d?.err || "Cargando…")}</div></div>`; return; }
-  const parts = [...(icCan() ? [["conc","🌾 Llegó concentrado"]] : []), ...(canSee("inventario_ver") ? [["inv","📦 Inventarios"]] : []), ...(ivMvGroups().length ? [["mov","🔁 Movimientos"]] : [])];
+  const parts = [...(icCan() ? [["conc","🌾 Llegó concentrado"]] : []), ...(canSee("inventario_ver") ? [["inv","📦 Inventarios"]] : []), ...(ivMvGroups().length ? [["mov","🔁 Movimientos"]] : []), ...(cpCan() ? [["pred","📈 Proyección"]] : [])];
   if (!parts.some(x=>x[0]===s.part)) s.part = parts[0]?.[0] || "inv";
   const box = x => `<div class="sheet" style="padding:0;background:none;max-height:none;margin-bottom:10px;overflow:visible">${x}</div>`;
   let h = parts.length > 1 ? box(seg("ivP", parts, s.part)) : "";
   h += ivFarms.length > 1 ? box(seg("ivF", ivFarms.map(f=>[String(f.id), farmLabel(f)]), String(s.farm))) : "";
   if (s.part==="mov"){ $("ivBody").innerHTML = h + ivMvHtml(); return; }
   if (s.part==="conc"){ $("ivBody").innerHTML = h + icHtml(); return; }
+  if (s.part==="pred"){ $("ivBody").innerHTML = h + `<div id="cpBox">${cp?.res ? cpHtml() : ""}</div>`; cpShow(); return; }
   const tabs = [["stock","Existencias"], ...(reg ? [["pedido","Pedido"],["conteo","Conteo"]] : []), ["prod","Productos"], ["alert","Alertas"]];
   if (!tabs.some(t=>t[0]===s.tab)) s.tab = "stock";
   h += box(`<div class="ivtabs">${seg("ivT", tabs, s.tab)}</div>`);
@@ -11682,6 +11774,224 @@ function renderInv(){
   if (s.tab==="pedido") ivOrderCalc();
   if (s.tab==="conteo") ivCountCalc();
 }
+// ── 📈 Proyección de concentrado (Juan 17/12/2026 · solo Admin Principal y Gerente) ──
+// Bultos de los próximos 3 meses por producto, vaca por vaca y día por día:
+//   Concentrado hato: ración guardada hoy de cada vaca en ordeño, que sigue la curva de la finca (promedio de kg por días
+//     de parida y 1er parto / 2+ partos) · reglas de secado (≤20 d: 0, 21–30 d: máx 4, 31–40 d: máx 6) · secado programado
+//     (sale de la suplementación como en Suplementación) · descarte programado (sale en la fecha) · al parir arranca con la
+//     curva de recién paridas (mínimos de la tabla por días / DIM). Las novillas que paren se reparten entre las fincas como
+//     los primeros partos de los últimos 4 meses.
+//   Concentrado próximas: kg/vaca/día × vacas y novillas a menos de N días del parto.
+//   Concentrado novillas / terneras: bultos/día que pone el gerente (por defecto, lo registrado en consumos por lote).
+// Pedido sugerido = lo que se gasta hasta fin de mes + días de reserva − lo que hay en bodega.
+const CP_BAG = 40;
+const CP_PROD = [["CONCHATO","Concentrado hato","vacas en ordeño"],["CONCPROX","Concentrado próximas","vacas y novillas próximas a parir"],
+  ["CONCNOV","Concentrado novillas","novillas"],["CONCTERN","Concentrado terneras","terneras"]];
+const cpCan = () => isMain() || myProfile==="Gerente";
+let cp = null, cpMsg = "";
+const cpDn = s => Math.round(Date.parse(String(s).slice(0, 10) + "T00:00:00Z")/864e5);
+const cpDs = n => new Date(n*864e5).toISOString().slice(0, 10);
+const CP_MES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const cpMonthName = m => CP_MES[+m.slice(5, 7) - 1] + " " + m.slice(2, 4);
+async function cpLoad(force){
+  if (cp && !cp.err && !force && Date.now() - cp.at < 10*60e3) return;
+  if (!navigator.onLine){ cp = { err:"La proyección necesita señal." }; return; }
+  const fs = ivFarms.map(f=>f.id), d0 = today();
+  const [c, k, e, pl, st, cf, dm, lf] = await Promise.all([
+    psAll(()=>sb.from("cows").select("id,farm_id,pen,status,lactation_num,last_calving").in("farm_id", fs).eq("active", true).order("id")),
+    psAll(()=>sb.from("cow_concentrate").select("cow_id,rec_date,kg_day,source,cows!inner(farm_id,active)").in("cows.farm_id", fs).eq("cows.active", true).gte("rec_date", addDays(d0, -120)).order("rec_date").order("cow_id")),
+    psAll(()=>sb.from("cow_events").select("cow_id,event_date,event_type,cows!inner(farm_id,active)").in("cows.farm_id", fs).eq("cows.active", true).in("event_type", ["service","calving"]).gte("event_date", addDays(d0, -320)).order("event_date").order("cow_id")),
+    sb.from("cow_plans").select("cow_id,farm_id,plan_type,due_date").in("farm_id", fs).in("plan_type", ["secado","descarte"]).eq("status", "pending"),
+    sb.from("supply_stock").select("farm_id,code,stock").in("farm_id", fs).in("code", CP_PROD.map(x=>x[0])),
+    sb.from("conc_forecast_cfg").select("farm_id,key,value").in("farm_id", fs),
+    sb.from("daily_milk").select("farm_id,rec_date,concentrate_bags").in("farm_id", fs).gte("rec_date", addDays(d0, -40)),
+    sb.from("lot_feed").select("farm_id,rec_date,grp,supply_code,bags,days").in("farm_id", fs).gte("rec_date", addDays(d0, -40))]);
+  const bad = [c, k, e].find(x=>x.error);
+  if (bad){ cp = { err:"No se pudo cargar: " + bad.error.message }; return; }
+  cp = { at:Date.now(), d0, farms:fs, cows:c.data || [], conc:k.data || [], ev:e.data || [], plans:pl.data || [], stock:st.data || [],
+    cfg:cf.error ? null : cf.data || [], cfgErr:cf.error?.message, tank:dm.data || [], lot:lf.data || [] };
+  cpCompute();
+}
+// lo registrado en consumos por lote (bultos/día de cada producto) en los últimos 40 días
+function cpLotRate(farm, code){
+  const g = {};
+  cp.lot.filter(x=>x.farm_id===farm && x.supply_code===code).forEach(x=>{ const r = g[x.grp] ||= { b:0, d:0 }; r.b += +x.bags || 0; r.d += +x.days || 1; });
+  const rs = Object.values(g); if (!rs.length) return null;
+  return rs.reduce((a, r)=>a + r.b/Math.max(1, r.d), 0);
+}
+function cpCfg(farm){
+  const v = k => { const r = (cp.cfg || []).find(x=>x.farm_id===farm && x.key===k); return r && r.value!=null ? +r.value : null; };
+  const nov0 = cpLotRate(farm, "CONCNOV"), tern0 = cpLotRate(farm, "CONCTERN");
+  return { prox_kg:v("prox_kg") ?? 3, prox_days:v("prox_days") ?? 21, nov_bags:v("nov_bags") ?? (nov0!=null ? Math.round(nov0*10)/10 : 0),
+    tern_bags:v("tern_bags") ?? (tern0!=null ? Math.round(tern0*10)/10 : 0), reserve:v("reserve") ?? 7,
+    set:{ prox_kg:v("prox_kg")!=null, prox_days:v("prox_days")!=null, nov_bags:v("nov_bags")!=null, tern_bags:v("tern_bags")!=null, reserve:v("reserve")!=null },
+    lot:{ nov:nov0, tern:tern0, prox:cpLotRate(farm, "CONCPROX") } };
+}
+function cpCompute(){
+  const D0 = cpDn(cp.d0), m0 = cp.d0.slice(0, 7);
+  const mEnd = k => { const d = new Date(Date.UTC(+m0.slice(0, 4), +m0.slice(5, 7) - 1 + k + 1, 0)); return cpDn(d.toISOString()); };
+  const N = mEnd(2) - D0 + 1, months = [0, 1, 2].map(k=>cpDs(mEnd(k)).slice(0, 7));
+  const out = {}, F = cp.farms;
+  F.forEach(f=>{ out[f] = { day:{}, milkers:new Float64Array(N), calv:{}, heif:{}, dry:{}, desc:{}, cfg:cpCfg(f) };
+    CP_PROD.forEach(([code])=>out[f].day[code] = new Float64Array(N)); months.forEach(m=>{ ["calv","heif","dry","desc"].forEach(k=>out[f][k][m] = 0); }); });
+  // ración vigente de cada vaca: la última de Mykau/n8n; la de Interherd solo si no hay
+  const rat = {}, irat = {};
+  cp.conc.forEach(x=>{ (rcOwn(x.source) ? rat : irat)[x.cow_id] = +x.kg_day; });
+  const kgOf = id => rat[id] ?? irat[id] ?? null;
+  const svs = {}; cp.ev.forEach(x=>{ if (x.event_type==="service") (svs[x.cow_id] ||= []).push(x.event_date); });
+  const dryP = {}, descP = {};
+  cp.plans.forEach(p=>{ if (p.plan_type==="secado") dryP[p.cow_id] = p.due_date; else descP[p.cow_id] = p.due_date; });
+  const isLac = c => /(^|\/)Lac/.test(c.status || ""), isPreg = c => /(^|\/)PR(\/|$)/.test(c.status || "");
+  // curva de la finca: promedio de kg por tramos de 30 días de parida, 1er parto y 2+ partos
+  const cv = {};
+  cp.cows.forEach(c=>{ if (!isLac(c) || !c.last_calving) return; const kg = kgOf(c.id); if (kg==null) return;
+    const b = Math.min(Math.floor(Math.max(0, D0 - cpDn(c.last_calving))/30), 15);
+    [+c.lactation_num===1 ? "p1" : "pn", "all"].forEach(p=>{ const r = ((cv[c.farm_id] ||= {})[p] ||= [])[b] ||= { s:0, n:0 }; r.s += kg; r.n++; }); });
+  const curve = (f, first, dim) => {
+    const b = Math.min(Math.floor(Math.max(0, dim)/30), 15), C = cv[f] || cv[F[0]] || {};
+    for (const p of [first ? "p1" : "pn", "all"]){ const r = C[p]?.[b]; if (r && r.n >= 4) return r.s/r.n; }
+    for (let k = 1; k < 16; k++) for (const bb of [b - k, b + k]){ const r = C.all?.[bb]; if (r && r.n) return r.s/r.n; }
+    return 0;
+  };
+  // recién parida: la curva, pero nunca menos que lo que piden las reglas (tabla por días o mínimo al inicio)
+  const fresh = (f, first, dim) => { const R = fcfg(f).racion, E = rcEarly(dim, first, f), k = curve(f, first, dim);
+    if (E) return E.fix ? E.kg : Math.max(k, E.kg);
+    return !(R.early || []).length && dim < +R.dimDays ? Math.max(k, +R.dimKg) : k; };
+  // a dónde van las novillas que paren: como los primeros partos de los últimos 4 meses
+  const share = {}; let sh = 0;
+  cp.cows.forEach(c=>{ if (+c.lactation_num===1 && c.last_calving && cpDn(c.last_calving) >= D0 - 120 && F.includes(c.farm_id)){ share[c.farm_id] = (share[c.farm_id] || 0) + 1; sh++; } });
+  F.forEach(f=>share[f] = sh ? (share[f] || 0)/sh : (f===F[0] ? 1 : 0));
+  const mOf = i => cpDs(D0 + i).slice(0, 7);
+  cp.cows.forEach(c=>{
+    const f = c.farm_id, o = out[f]; if (!o) return;
+    const heifer = !(+c.lactation_num > 0), lac = isLac(c), C = c.last_calving ? cpDn(c.last_calving) : null;
+    const sv = (svs[c.id] || []).filter(d=>heifer || C==null || cpDn(d) > C).pop();
+    let calv = isPreg(c) && sv ? cpDn(sv) + cGest(f) : null;
+    if (calv!=null && calv < D0 + 3) calv = D0 + 3;   // ya debió parir y no se ha registrado: se cuenta en unos días
+    const desc = descP[c.id] ? Math.max(D0, cpDn(descP[c.id])) : null;
+    const R = fcfg(f).racion, ruleDry = calv!=null ? calv - cDry(f) : null;
+    const dryAt = lac ? (dryP[c.id] ? D0 : ruleDry) : null;   // secado programado: ya sale de la suplementación
+    const first = +c.lactation_num===1, dimNow = C!=null ? D0 - C : null;
+    const cur = lac ? (kgOf(c.id) ?? curve(f, first, dimNow ?? 0)) : 0, curv0 = lac ? curve(f, first, dimNow ?? 0) : 0;
+    const prox = o.cfg.prox_days, targets = heifer ? F.map(x=>[x, share[x]]).filter(x=>x[1] > 0) : [[f, 1]];
+    if (desc!=null && desc - D0 < N) o.desc[mOf(desc - D0)]++;
+    if (lac && dryAt!=null && dryAt - D0 < N && dryAt >= D0 && !(desc!=null && desc <= dryAt)) o.dry[mOf(dryAt - D0)]++;
+    if (calv!=null && calv - D0 < N && !(desc!=null && desc <= calv)) targets.forEach(([tf, w])=>out[tf][heifer ? "heif" : "calv"][mOf(calv - D0)] += w);
+    for (let i = 0; i < N; i++){
+      const d = D0 + i;
+      if (desc!=null && d >= desc) break;
+      if (calv!=null && d >= calv){   // recién parida
+        const dim = d - calv;   // 1er parto si era novilla; cada finca con su ración de recién paridas
+        targets.forEach(([tf, w])=>{ out[tf].day.CONCHATO[i] += fresh(tf, heifer, dim)*w/CP_BAG; out[tf].milkers[i] += w; });
+        continue;
+      }
+      if (calv!=null && d >= calv - prox) o.day.CONCPROX[i] += o.cfg.prox_kg/CP_BAG;
+      if (!lac || (dryAt!=null && d >= dryAt)) continue;
+      let kg = Math.max(0, Math.min(12, cur + (C!=null ? curve(f, first, d - C) - curv0 : 0)));
+      if (ruleDry!=null){ const dps = ruleDry - d;
+        if (dps <= +R.dry0) kg = 0;
+        else { const cap = (R.caps || []).find(([a, b])=>dps >= +a && dps <= +b); if (cap) kg = Math.min(kg, +cap[2]); } }
+      o.day.CONCHATO[i] += kg/CP_BAG; o.milkers[i]++;
+    }
+  });
+  F.forEach(f=>{ const o = out[f]; for (let i = 0; i < N; i++){ o.day.CONCNOV[i] = o.cfg.nov_bags; o.day.CONCTERN[i] = o.cfg.tern_bags; } });
+  cp.res = { D0, N, months, out, share };
+}
+// ya gastado este mes (Leche diaria para el hato, consumos por lote para los demás)
+function cpSpent(f, code, m){
+  if (code==="CONCHATO") return cp.tank.filter(x=>x.farm_id===f && x.rec_date.startsWith(m) && x.rec_date < cp.d0).reduce((a, x)=>a + (+x.concentrate_bags || 0), 0);
+  return cp.lot.filter(x=>x.farm_id===f && x.supply_code===code && x.rec_date.startsWith(m) && x.rec_date < cp.d0).reduce((a, x)=>a + (+x.bags || 0), 0);
+}
+function cpChart(arr, D0){
+  const W = 640, H = 150, n = arr.length, mx = Math.max(...arr, 1)*1.1, mn = Math.min(...arr)*0.9;
+  const x = i => 30 + i*(W - 40)/(n - 1), y = v => H - 20 - (v - mn)/(mx - mn)*(H - 30);
+  const pts = Array.from(arr, (v, i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const ticks = []; for (let i = 0; i < n; i++){ const s = cpDs(D0 + i); if (i===0 || s.endsWith("-01")) ticks.push([i, s]); }
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+    ${[mn, (mn + mx)/2, mx].map(v=>`<line x1="30" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="26" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${Math.round(v)}</text>`).join("")}
+    ${ticks.map(([i, s])=>`<line x1="${x(i)}" x2="${x(i)}" y1="10" y2="${H - 20}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${x(i) + 3}" y="${H - 6}" font-size="11" fill="var(--muted)">${i===0 ? "hoy" : cpMonthName(s.slice(0, 7))}</text>`).join("")}
+    <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2.5"/></svg>`;
+}
+function cpHtml(){
+  if (!cpCan()) return `<div class="card"><div class="empty">Solo Admin Principal y Gerente.</div></div>`;
+  if (!cp || !cp.res) return `<div class="card"><div class="empty">${esc(cp?.err || "Calculando la proyección…")}</div></div>`;
+  const f = ivState.farm, { D0, N, months, out } = cp.res, o = out[f];
+  if (!o) return `<div class="card"><div class="empty">Sin datos de esta finca.</div></div>`;
+  const fl = esc(farmLabel(ivFarms.find(x=>x.id===f) || {})), c = o.cfg, r0 = v => Math.round(v);
+  const idx = m => { const a = []; for (let i = 0; i < N; i++) if (cpDs(D0 + i).startsWith(m)) a.push(i); return a; };
+  const sum = (arr, ix) => ix.reduce((a, i)=>a + arr[i], 0);
+  const stockOf = code => { const r = cp.stock.find(x=>x.farm_id===f && x.code===code); return r ? +r.stock : null; };
+  const rows = CP_PROD.map(([code, name, who])=>{
+    const a = o.day[code], st = stockOf(code), per = months.map(m=>sum(a, idx(m))), spent = cpSpent(f, code, months[0]);
+    let cum = 0, until = null; if (st!=null) for (let i = 0; i < N; i++){ cum += a[i]; if (cum > st){ until = D0 + i; break; } }
+    const need = k => { const ix = idx(months[k]), last = ix[ix.length - 1], resv = c.reserve*(a[last] || 0);
+      const tot = sum(a, Array.from({ length:last + 1 }, (_, i)=>i)) + resv; return st==null ? null : Math.max(0, tot - st); };
+    return { code, name, who, a, st, per, spent, until, need:[0, 1, 2].map(need), today:a[0] };
+  });
+  const hato = rows[0];
+  const mHead = months.map((m, k)=>`<th style="text-align:right">${cpMonthName(m)}${k===0 ? "<div class='sub'>resto</div>" : ""}</th>`).join("");
+  const warnCfg = cp.cfg==null ? `<div class="warn" style="margin-top:8px">Falta correr SQL/inventario.sql (parte 17/12): los ajustes no se pueden guardar.</div>` : "";
+  const lotTxt = v => v==null ? "sin consumos registrados" : `${ivN(v)} bultos/día registrados en consumos por lote`;
+  const inp = (k, v, w, step) => `<input data-cpcfg="${k}" type="number" inputmode="decimal" step="${step || "any"}" value="${v}" style="width:${w}px;text-align:center;padding:6px">`;
+  const proxNow = o.day.CONCPROX[0];
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><b>📈 Proyección de concentrado · ${fl}</b>
+      <button class="btn ghost" data-cpreload style="width:auto;padding:6px 10px">↻</button></div>
+    <div class="sub">Con la ración guardada hoy, las reglas de ración, los partos y secados esperados. Bulto de ${CP_BAG} kg. Calculado ${fmt(cp.d0)}.</div>
+    <div class="rpk" style="margin-top:8px"><div><b>${ivN(hato.today)}</b><span>bultos/día hato hoy</span></div>
+      <div><b>${ivN(sum(hato.a, idx(months[1]))/idx(months[1]).length)}</b><span>bultos/día en ${cpMonthName(months[1])}</span></div>
+      <div><b>${ivN(sum(hato.a, idx(months[2]))/idx(months[2]).length)}</b><span>bultos/día en ${cpMonthName(months[2])}</span></div>
+      <div><b>${r0(o.milkers[0])} → ${r0(o.milkers[N - 1])}</b><span>vacas en ordeño hoy → ${fmt(cpDs(D0 + N - 1))}</span></div></div>${warnCfg}</div>
+  <div class="card"><b>📦 Bultos por mes y pedido</b><div class="sub">El mes actual cuenta desde hoy. Pedido = lo que se gasta hasta fin de mes + ${c.reserve} días de reserva − bodega.</div>
+    <div style="overflow-x:auto;margin-top:6px"><table class="uptbl"><thead><tr><th>Producto</th><th style="text-align:right">Bodega</th>${mHead}<th>Alcanza hasta</th></tr></thead><tbody>
+      ${rows.map(x=>`<tr><td><b>${esc(x.name)}</b><div class="sub">${ivN(x.today)} bultos/día hoy${x.spent ? ` · ya van ${ivN(x.spent)} este mes` : ""}</div></td>
+        <td style="text-align:right">${x.st==null ? "—" : ivN(x.st)}</td>${x.per.map(v=>`<td style="text-align:right"><b>${ivN(r0(v))}</b></td>`).join("")}
+        <td style="white-space:nowrap">${x.st==null ? "sin inventario" : x.until==null ? `<span style="color:var(--s0)">todo el período</span>` : `<b style="color:var(${x.until - D0 < 10 ? "--s4" : x.until - D0 < 20 ? "--s3" : "--ink"})">${fmt(cpDs(x.until))}</b><div class="sub">${x.until - D0} días</div>`}</td></tr>`).join("")}
+      <tr><td colspan="${months.length + 3}" style="padding-top:12px"><b>🛒 Pedir para llegar a fin de mes con ${c.reserve} días de reserva</b></td></tr>
+      ${rows.filter(x=>x.st!=null).map(x=>`<tr><td>${esc(x.name)}</td><td></td>${x.need.map(v=>`<td style="text-align:right">${v > 0 ? `<b style="color:var(--accent)">${ivN(Math.ceil(v))}</b>` : `<span class="sub">0</span>`}</td>`).join("")}<td class="sub">acumulado</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="sub" style="margin-top:6px">"Pedir" de cada mes es acumulado desde hoy: si ya pediste para ${cpMonthName(months[0])}, para ${cpMonthName(months[1])} faltaría la diferencia.</div></div>
+  <div class="card"><b>🌾 Concentrado hato: bultos/día</b>${cpChart(hato.a, D0)}
+    <div style="overflow-x:auto;margin-top:6px"><table class="uptbl"><thead><tr><th></th>${mHead}</tr></thead><tbody>
+      <tr><td>Partos vacas</td>${months.map(m=>`<td style="text-align:right">${r0(o.calv[m])}</td>`).join("")}</tr>
+      <tr><td>Partos novillas<div class="sub">${Math.round((cp.res.share[f] || 0)*100)} % de las novillas que paren se suplementan aquí</div></td>${months.map(m=>`<td style="text-align:right">${r0(o.heif[m])}</td>`).join("")}</tr>
+      <tr><td>Secados</td>${months.map(m=>`<td style="text-align:right">${r0(o.dry[m])}</td>`).join("")}</tr>
+      <tr><td>Descartes programados</td>${months.map(m=>`<td style="text-align:right">${r0(o.desc[m])}</td>`).join("")}</tr>
+      <tr><td>Vacas en ordeño (promedio)</td>${months.map(m=>{ const ix = idx(m); return `<td style="text-align:right">${r0(sum(o.milkers, ix)/ix.length)}</td>`; }).join("")}</tr>
+    </tbody></table></div></div>
+  <div class="card hsform"><b>⚙️ Grupos sin ración por vaca</b><div class="sub">Se guardan para ${fl}.</div>
+    <div class="row" style="gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">Próximas: ${inp("prox_kg", c.prox_kg, 70)} kg/vaca/día los últimos ${inp("prox_days", c.prox_days, 60, 1)} días antes del parto</div>
+    <div class="sub">Hoy son ${ivN(proxNow*CP_BAG/(c.prox_kg || 1))} vacas → ${ivN(proxNow)} bultos/día · ${lotTxt(c.lot.prox)}</div>
+    <div class="row" style="gap:8px;align-items:center;margin-top:8px">Novillas: ${inp("nov_bags", c.nov_bags, 70)} bultos/día</div><div class="sub">${lotTxt(c.lot.nov)}</div>
+    <div class="row" style="gap:8px;align-items:center;margin-top:8px">Terneras: ${inp("tern_bags", c.tern_bags, 70)} bultos/día</div><div class="sub">${lotTxt(c.lot.tern)}</div>
+    <div class="row" style="gap:8px;align-items:center;margin-top:8px">Reserva en bodega: ${inp("reserve", c.reserve, 60, 1)} días</div>
+    <button class="btn" data-cpsave style="margin-top:10px">💾 Guardar y recalcular</button>${cpMsg ? `<div class="sub" style="margin-top:6px">${esc(cpMsg)}</div>` : ""}</div>
+  <details class="card"><summary style="cursor:pointer;font-weight:800">¿Cómo se calcula?</summary><div class="sub" style="margin-top:6px;line-height:1.5">
+    • <b>Hato</b>: cada vaca en ordeño arranca con su ración guardada hoy y cambia como el promedio de la finca a esos días de parida (1er parto aparte).
+    Antes del secado: ≤${fcfg(f).racion.dry0} días 0 kg y los topes de la ración. Las de secado programado ya salen (como en Suplementación). Los descartes programados salen en su fecha.<br>
+    • <b>Partos</b>: preñadas (último servicio + ${cGest(f)} días). Al parir arrancan con la ración de recién paridas de la finca (y los mínimos de la tabla por días).
+    Las novillas que paren se reparten entre fincas como los primeros partos de los últimos 4 meses.<br>
+    • <b>Próximas</b>: kg/vaca/día × vacas y novillas a menos de ${c.prox_days} días del parto. <b>Novillas y terneras</b>: bultos/día fijos de arriba.<br>
+    • No cuenta preñeces que se pierdan, vacas que se vendan sin descarte programado ni cambios de ración por producción. Revísala cada semana.</div></details>`;
+}
+async function cpShow(force){
+  const box = $("cpBox"); if (!box) return;
+  if (!cp || force) box.innerHTML = `<div class="card"><div class="empty">Calculando la proyección (vacas, raciones, partos y secados de las fincas)…</div></div>`;
+  await cpLoad(force);
+  if ($("cpBox")) $("cpBox").innerHTML = cpHtml();
+}
+async function cpSave(){
+  const f = ivState.farm, rows = [...$("ivBody").querySelectorAll("[data-cpcfg]")].map(i=>({ farm_id:f, key:i.dataset.cpcfg, value:i.value==="" ? null : +i.value, updated_at:new Date().toISOString() }));
+  if (rows.some(r=>r.value!=null && (!isFinite(r.value) || r.value < 0))) return toast("Revisa los números");
+  const { error } = await sb.from("conc_forecast_cfg").upsert(rows, { onConflict:"farm_id,key" });
+  if (error) return toast(/row-level|permission/i.test(error.message) ? "Sin permiso para esto." : "No se pudo guardar: " + error.message);
+  cpMsg = "Guardado " + new Date().toLocaleTimeString("es-CO", { hour:"2-digit", minute:"2-digit" }) + " ✓"; toast("Ajustes guardados ✓");
+  const { data } = await sb.from("conc_forecast_cfg").select("farm_id,key,value").in("farm_id", cp.farms);
+  cp.cfg = data || []; cpCompute(); $("cpBox").innerHTML = cpHtml();
+}
+$("ivBody").addEventListener("click", e=>{
+  if (e.target.closest("[data-cpreload]")){ cpMsg = ""; return cpShow(true); }
+  if (e.target.closest("[data-cpsave]")) return cpSave();
+});
 // ── Existencias ──
 // existencias por grupo (concentrados, medicamentos, pastos) y adentro por categoría, en tablas desplegables
 const IV_GROUPS = [["conc", "🌾 Concentrados y forraje"], ["med", "💊 Medicamentos"], ["pastos", "🌱 Pastos (fertilizantes, fumigación y semillas)"]];
@@ -14130,23 +14440,154 @@ function shrink(file, max){
 // Score 0–5 (uno solo), lóbulos 1–7 (varios: derecho 1–4, izquierdo 5–7), tratar, comentario.
 // Al escribir el número sale el historial rápido de la ternera. Sin señal queda en el celular y se sube después.
 let usTab = "hist", usCur = null, usHist = {}, usToday = [];
+// Mykau Clientes: números de ternera con letras (Sirigay FN1013) → calf_id es texto en la base de clientes (Juan 17/12/2026)
+const usCid = v => window.MKC ? String(v).trim().toUpperCase() : +v;
+const usIdOk = v => window.MKC ? /^[A-Z0-9][A-Z0-9.\- ]*$/i.test(v) : /^\d+$/.test(v);
 const usUid = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random();
 function usNew(keep){
   const k = keep || usCur || {};
   usCur = { date: k.date || today(), scorer: k.scorer || store.get("usScorer") || "", calf:"", birth:"", age:"", weight:"", score:null, lobes:[], jb2:false, comment:"" };
 }
 function usSetTab(t){
-  if (!isMain()) t = "hist";
+  if (!isMain() && !(window.MKC && t==="reg" && canDo("terneras_registrar"))) t = "hist";
+  if (window.MKC && t==="sug") t = "hist";   // clientes: sin Tratamientos (Juan 17/12/2026)
+  if (t==="dash" && !usDashCan()) t = "hist";
   usTab = t;
-  $("usTabs").innerHTML = isMain() ? seg("usT", [["hist","Historial"], ...(canDo("terneras_registrar") ? [["reg","Registrar"]] : []), ["sug","Tratamientos"]], usTab) : "";
+  $("usTabs").innerHTML = isMain() || (window.MKC && canDo("terneras_registrar")) ? seg("usT", [["hist","Historial"], ...(canDo("terneras_registrar") ? [["reg","Registrar"]] : []), ...(window.MKC ? [] : [["sug","Tratamientos"]]),
+    ...(usDashCan() ? [["dash","📊 Dashboard"]] : [])], usTab) : "";
   document.querySelectorAll(".usHistOnly").forEach(el=>el.classList.toggle("hidden", usTab!=="hist"));
   $("usReg").classList.toggle("hidden", usTab!=="reg");
   $("usSug").classList.toggle("hidden", usTab!=="sug");
+  $("usDash").classList.toggle("hidden", usTab!=="dash");
+  $("finca").closest(".card").classList.toggle("hidden", usTab==="dash");   // el dashboard trae su propio filtro de finca
+  if (usTab==="dash") usDashShow(); else if ($("usDash").dataset.on) usDashClose();
   if (usTab==="reg"){ if (!usCur) usNew(); renderUs(); usLoadToday(); }
   // siempre recarga: las ecografías registradas después de abrir la pestaña deben aparecer (abre en la sesión más reciente)
   if (usTab==="sug"){ sgDate = null; renderSug(true); }
   if (usTab==="hist") renderHistTx();
 }
+// ═══════════════════════ NEUMONÍA · DASHBOARD (privado: solo Admin Principal) ═══════════════
+// El dashboard unificado de neumonías (historial_ternera.html del PC) dentro de Mykau, con datos EN VIVO.
+// El diseño y el Impacto económico los sube SUBIR_DASHBOARD_NEUMONIAS.bat a calf_dash_snapshot (solo Admin Principal
+// la puede leer); las ecografías y tratamientos se leen aquí y se arman igual que neumonias/generar_dashboard.py.
+// Va a pantalla completa con su propio desplazamiento, como Finanzas (en el iPhone el marco largo se tragaba el dedo).
+const usDashCan = () => myProfile==="Admin Principal" && !window.MKC;   // clientes: sin dashboard
+let usDashHtml = "";
+function usDashClose(){
+  const b = $("usDash"); if (!b) return;
+  b.innerHTML = ""; delete b.dataset.on; finFull(false); usDashHtml = "";
+  if (usTab==="dash") usTab = "hist";
+}
+// misma lógica que generar_dashboard.py (secciones 1–7), sobre las mismas filas que arma actualizar_master.py
+function usDashData(exams, treats){
+  const cmp = (a, b)=>a < b ? -1 : a > b ? 1 : 0;
+  // redondeo como Python (empate exacto → al par: 56,25 → 56,2), para que dé igual que el dashboard del PC
+  const pyRound = (x, k) => { const n = x * k, f = Math.floor(n), d = n - f; return (d===0.5 ? (f % 2 ? f + 1 : f) : Math.round(n)) / k; };
+  const r1 = x => pyRound(x, 10), r2 = x => pyRound(x, 100);
+  const clean = (v, dflt = null) => { if (v==null) return dflt; const s = String(v).trim(); return ["", "None", "nan", "NaN"].includes(s) ? dflt : s; };
+  const sc = v => { v = clean(v); if (v==null) return null; const n = parseFloat(v); return isNaN(n) ? null : n; };
+  const pyNum = v => v==null || v==="" ? "" : (Number.isInteger(+v) ? (+v).toFixed(1) : String(+v));   // el CSV del PC escribe 4 como "4.0"
+  const drugByExam = {};
+  treats.forEach(t=>{ if (t.exam_id) drugByExam[t.exam_id] = t.drugs?.name || t.drug_raw || ""; });
+  const rows = exams.map(e=>({ finca: e.farms?.name || "", calf_id: e.animals?.calf_id ?? "", fecha: e.exam_date || "",
+    score: pyNum(e.score), score_adj: e.score_adj ?? "", age: e.age_days ?? "", lobes: e.lobes_raw || "",
+    farmaco: drugByExam[e.id] || "", comment: e.comment || "", grupo: e.grupo || "" }));
+  rows.sort((a, b)=>cmp(a.fecha, b.fecha) || cmp(String(a.finca), String(b.finca)) || cmp(String(a.calf_id), String(b.calf_id)));
+
+  const data = {}, byDate = {}, visits = {};
+  for (const r of rows){
+    const finca = clean(r.finca), cid = clean(r.calf_id), fecha = clean(r.fecha);
+    if (!finca || !cid || !fecha) continue;
+    const a = clean(r.age);
+    const rec = { d:fecha, s:clean(r.score, "0"), sa:Math.trunc(parseFloat(clean(r.score_adj) || clean(r.score, "0"))),
+      age: a && /^\d+$/.test(a.replace(".", "")) ? Math.trunc(parseFloat(a)) : null,
+      l:clean(r.lobes), dr:clean(r.farmaco), c:clean(r.comment), g:clean(r.grupo), fi:finca, ci:cid };
+    ((data[finca] ||= {})[cid] ||= []).push(rec);
+    (byDate[fecha] ||= []).push(rec);
+    (visits[cid] ||= []).push({ fecha, score:sc(r.score), farmaco:clean(r.farmaco), finca });
+  }
+  Object.values(data).forEach(f=>Object.values(f).forEach(v=>v.sort((a, b)=>cmp(a.d, b.d))));
+  Object.values(visits).forEach(v=>v.sort((a, b)=>cmp(a.fecha, b.fecha)));
+  const fincas = Object.keys(data).sort(cmp), dates = Object.keys(byDate).sort(cmp);
+  const total = Object.values(data).reduce((s, f)=>s + Object.values(f).reduce((t, v)=>t + v.length, 0), 0);
+
+  const session_stats = dates.map(fecha=>{
+    const recs = byDate[fecha], t = recs.length, dist = {}; let treated = 0, lesion = 0;
+    recs.forEach(rec=>{ const s = sc(rec.s), k = s!=null ? String(Math.trunc(s)) : "?"; dist[k] = (dist[k] || 0) + 1;
+      if (rec.dr) treated++; if (s!=null && s >= 2) lesion++; });
+    return { date:fecha, total:t, treated, lesion, pct_lesion: t ? r1(100 * lesion / t) : 0, pct_treated: t ? r1(100 * treated / t) : 0, dist };
+  });
+  const monthly = {};
+  rows.forEach(r=>{ const fecha = clean(r.fecha); if (!fecha) return;
+    const m = monthly[fecha.slice(0, 7)] ||= { total:0, lesion:0, treated:0, score_sum:0, n_score:0 }, s = sc(r.score);
+    m.total++; if (s!=null && s >= 2) m.lesion++; if (clean(r.farmaco)) m.treated++; if (s!=null){ m.score_sum += s; m.n_score++; } });
+  const monthly_stats = Object.keys(monthly).sort(cmp).map(k=>{ const d = monthly[k];
+    return { month:k, total:d.total, lesion:d.lesion, treated:d.treated, pct_lesion: d.total ? r1(100 * d.lesion / d.total) : 0,
+             avg_score: d.n_score ? r2(d.score_sum / d.n_score) : 0 }; });
+
+  const outcomes = {};
+  Object.values(visits).forEach(vs=>vs.forEach((v, i)=>{
+    if (!v.farmaco || i + 1 >= vs.length) return;
+    const sb_ = v.score, sa = vs[i + 1].score; if (sb_==null || sa==null) return;
+    v.farmaco.split("+").map(x=>x.trim()).filter(Boolean).forEach(drug=>(outcomes[drug] ||= []).push({ after:sa, delta:sb_ - sa }));
+  }));
+  const drug_efficacy = {};
+  Object.keys(outcomes).sort(cmp).forEach(drug=>{ const o = outcomes[drug], n = o.length;
+    const cured = o.filter(x=>x.after < 2).length, improved = o.filter(x=>x.delta > 0).length, worsened = o.filter(x=>x.delta < 0).length;
+    drug_efficacy[drug] = { n, cured, improved, worsened, stable: n - improved - worsened,
+      cured_pct: n ? r1(100 * cured / n) : 0, improved_pct: n ? r1(100 * improved / n) : 0, worsened_pct: n ? r1(100 * worsened / n) : 0,
+      avg_delta: n ? r2(o.reduce((s, x)=>s + x.delta, 0) / n) : 0 }; });
+
+  const fd = {};
+  Object.entries(visits).forEach(([cid, vs])=>{ const f = vs[0]?.finca; if (!f) return;
+    const x = fd[f] ||= { animals:new Set(), sick:new Set(), treated:new Set() }; x.animals.add(cid);
+    vs.forEach(v=>{ if (v.score!=null && v.score >= 2) x.sick.add(cid); if (v.farmaco) x.treated.add(cid); }); });
+  const finca_stats = {};
+  Object.entries(fd).forEach(([f, x])=>{ const n = x.animals.size, sick = x.sick.size;
+    finca_stats[f] = { animals:n, ever_sick:sick, ever_treated:x.treated.size, prevalence_pct: n ? r1(100 * sick / n) : 0, healthy_pct: n ? r1(100 * (n - sick) / n) : 0 }; });
+
+  const all = Object.values(visits), nA = all.length, sickV = vs=>vs.some(v=>v.score!=null && v.score >= 2);
+  const everSick = all.filter(sickV).length, lastOk = vs=>{ const s = vs[vs.length - 1]?.score; return s!=null && s < 2; };
+  const lastHealthy = all.filter(lastOk).length, cured = all.filter(vs=>sickV(vs) && lastOk(vs)).length;
+  const kpis = { total_animals:nA, total_ecos:total, ever_sick:everSick, always_healthy:nA - everSick,
+    prevalence_pct: nA ? r1(100 * everSick / nA) : 0, healthy_pct: nA ? r1(100 * (nA - everSick) / nA) : 0,
+    cured, cured_pct: everSick ? r1(100 * cured / everSick) : 0, last_healthy_pct: nA ? r1(100 * lastHealthy / nA) : 0 };
+  const now = new Date(), p2 = n=>String(n).padStart(2, "0");
+  return { data, by_date:byDate, fincas, fechas: dates.slice().reverse().slice(0, 120), session_stats, monthly_stats, drug_efficacy,
+           finca_stats, kpis, total, generated: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}` };
+}
+async function usDashShow(){
+  const box = $("usDash");
+  if (!usDashCan()){ box.innerHTML = ""; return; }
+  if (!navigator.onLine){ box.innerHTML = `<div class="card"><div class="empty">El dashboard necesita señal.</div></div>`; return; }
+  box.dataset.on = "1"; finFull(false);
+  box.innerHTML = `<div class="card"><div class="empty">Cargando todas las ecografías…</div></div>`;
+  const [snap, ex, tr] = await Promise.all([
+    sb.from("calf_dash_snapshot").select("template,impact,generated_at").eq("id", 1).maybeSingle(),
+    psAll(()=>sb.from("ultrasound_exams").select("id,exam_date,score,score_adj,age_days,lobes_raw,grupo,comment,animals(calf_id),farms(name)").order("id")),
+    psAll(()=>sb.from("treatments").select("exam_id,drug_raw,drugs(name)").order("id"))]);
+  if (usTab!=="dash" || !box.dataset.on) return;   // se cambió de pestaña mientras cargaba
+  const e = snap.error || ex.error || tr.error;
+  if (e || !snap.data){ box.innerHTML = `<div class="card"><div class="empty">${e ? (/does not exist|schema cache/i.test(e.message) ? "Falta correr SQL/dashboard_neumonias.sql en Supabase." : esc(e.message))
+    : "Aún no está el diseño del dashboard: corre EJECUTABLES\\SUBIR_DASHBOARD_NEUMONIAS.bat."}</div></div>`; return; }
+  const d = usDashData(ex.data || [], tr.data || []); d.impact = snap.data.impact || null;
+  const json = JSON.stringify(d).replace(/<\/script/gi, "<\\/script");
+  // el botón ES/EN del PC recarga con ?lang=en: dentro del marco eso lo deja en blanco → aquí guarda el idioma y la app vuelve a dibujarlo
+  usDashHtml = snap.data.template.replace("/*__DATA__*/null", ()=>json).replace(/<\/body>(?![\s\S]*<\/body>)/,
+    `<script>setLang = function(l){ try{ MKLS.setItem('calfscan_lang', l); }catch(e){} parent.postMessage('mykau-usdash-lang', '*'); };<\/script></body>`);
+  const html = usDashHtml;
+  box.innerHTML = `<div style="position:fixed;inset:0;z-index:1650;display:flex;flex-direction:column;background:var(--bg)">
+      <div style="display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;border-bottom:1px solid var(--line);background:var(--card)">
+        <button class="back" data-home aria-label="Inicio" style="flex:none">‹</button>
+        <b style="flex:1">📊 Dashboard neumonías</b>
+        <button class="chip" data-usdashback>🫁 Historial</button></div>
+      <iframe id="usDashFrame" title="Dashboard de neumonías" style="flex:1;width:100%;border:0;background:#fff;display:block"></iframe></div>`;
+  finFull(true);
+  $("usDashFrame").srcdoc = html;
+}
+$("usDash").addEventListener("click", e=>{ if (e.target.closest("[data-usdashback]")) usSetTab("hist"); });
+window.addEventListener("message", e=>{ const fr = $("usDashFrame");
+  if (e.data==="mykau-usdash-lang" && fr && e.source===fr.contentWindow && usDashHtml) fr.srcdoc = usDashHtml; });
 function renderUs(){
   const c = usCur, farm = $("finca").selectedOptions[0]?.textContent || "";
   $("usReg").innerHTML = `<div class="card sheet hsform" style="max-height:none">
@@ -14176,12 +14617,12 @@ function renderUs(){
 // historial rápido de la ternera: ecografías anteriores, tratamientos, nacimiento y último peso
 async function usQuick(){
   const id = (usCur.calf || "").trim(), box = $("usQuick"); if (!box) return;
-  if (!/^\d+$/.test(id)){ box.innerHTML = id ? "Solo números" : ""; if ($("usHistBox")) $("usHistBox").innerHTML = ""; return; }
+  if (!usIdOk(id)){ box.innerHTML = id ? "Solo números" : ""; if ($("usHistBox")) $("usHistBox").innerHTML = ""; return; }
   const farm = +$("finca").value, key = farm + "|" + id;
   if (!usHist[key] && navigator.onLine){
     box.innerHTML = "Buscando historial…";
     const [an, cw] = await Promise.all([
-      sb.from("animals").select("id,birth_date,ultrasound_exams(exam_date,score,lobes_raw,treat,treatments(drugs(name)))").eq("farm_id", farm).eq("calf_id", +id).maybeSingle(),
+      sb.from("animals").select("id,birth_date,ultrasound_exams(exam_date,score,lobes_raw,treat,treatments(drugs(name)))").eq("farm_id", farm).eq("calf_id", usCid(id)).maybeSingle(),
       // la ternera puede ser "1837.1" (la 1837 es una vaca vieja): se toma el animal de ese número nacido hace menos de 1 año (Juan 05/12/2026)
       sb.from("cows").select("id,birth_date,sex,dam,active").or(`id.eq.${id},id.like.${id}.*`)]);
     const young = (cw.data || []).filter(c=>c.birth_date && days(c.birth_date, usCur.date || today()) <= 400)
@@ -14260,10 +14701,10 @@ async function flushUs(){
   const ob = jget("usOutbox", []), left = [];
   for (const x of ob){
     try{
-      let { data:a } = await sb.from("animals").select("id").eq("farm_id", x.farm).eq("calf_id", +x.calf).maybeSingle();
+      let { data:a } = await sb.from("animals").select("id").eq("farm_id", x.farm).eq("calf_id", usCid(x.calf)).maybeSingle();
       if (!a){
         const { data:cw } = await sb.from("cows").select("birth_date").eq("id", x.calf).maybeSingle();
-        const r = await sb.from("animals").insert({ calf_id:+x.calf, farm_id:x.farm, birth_date: cw?.birth_date || null }).select("id").single();
+        const r = await sb.from("animals").insert({ calf_id:usCid(x.calf), farm_id:x.farm, birth_date: cw?.birth_date || null }).select("id").single();
         if (r.error) throw r.error; a = r.data;
       }
       const { error } = await sb.from("ultrasound_exams").upsert({ client_id:x.client_id, animal_id:a.id, farm_id:x.farm, exam_date:x.date,
@@ -14300,7 +14741,7 @@ $("usReg").addEventListener("click", async e=>{
   if (lb){ const n = +lb.dataset.uslobe, L = usCur.lobes; L.includes(n) ? L.splice(L.indexOf(n), 1) : L.push(n); L.sort(); lb.classList.toggle("on", L.includes(n)); return; }
   if (t.id==="usSave"){
     const c = usCur, err = m => $("usErr").textContent = m;
-    if (!/^\d+$/.test(c.calf)) return err("Escribe el número de la ternera (solo números).");
+    if (!usIdOk(c.calf)) return err("Escribe el número de la ternera (solo números).");
     if (c.score==null) return err("Escoge el score.");
     if (usToday.some(r=>r.calf===c.calf) && !confirm(`La ${c.calf} ya tiene ecografía este día. ¿Guardar otra?`)) return;
     err("");
@@ -14663,10 +15104,10 @@ $("q").addEventListener("input", ()=>{ clearTimeout(searchTimer); searchTimer = 
 async function search(){
   const id = $("q").value.trim(), farm = $("finca").value, seq = ++searchSeq;
   if (!id){ $("result").innerHTML = `<div class="empty">Escribe el número de la ternera</div>`; return; }
-  if (!/^\d+$/.test(id)){ $("result").innerHTML = `<div class="empty">Solo números</div>`; return; }
+  if (!usIdOk(id)){ $("result").innerHTML = `<div class="empty">Solo números</div>`; return; }
   $("result").innerHTML = `<div class="empty">Buscando…</div>`;
   const { data:animals, error } = await sb.from("animals").select("id,calf_id,birth_date")
-    .eq("farm_id", farm).eq("calf_id", Number(id)).limit(1);
+    .eq("farm_id", farm).eq("calf_id", usCid(id)).limit(1);
   if (seq !== searchSeq) return;
   if (error){ $("result").innerHTML = `<div class="empty">Error de conexión</div>`; return; }
   if (!animals?.length){ $("result").innerHTML = `<div class="empty">No hay ternera ${esc(id)} en esta finca</div>`; return; }
